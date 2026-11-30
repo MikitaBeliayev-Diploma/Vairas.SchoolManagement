@@ -51,7 +51,7 @@ dotnet test Vairas.SchoolManagement.slnx        # Docker required for PostgreSQL
 ```
 
 Contract notes: [CONTRACT-NOTES.md](CONTRACT-NOTES.md). API exports: `api/`. Extended notes, validation reports and
-evidence: `../../Documentation/Backend/Vairas.SchoolManagement/`.
+evidence: `../../Documentation/Communication/Api/school-management.openapi.yaml` (published contract) and `../../Documentation/Database/school-management/` (database).
 
 ## Tests and coverage
 
