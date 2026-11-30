@@ -71,7 +71,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     public async Task<ActionResult<PlanningInputsResponse>> Planning(Guid schoolId, CancellationToken ct) => Ok(await school.PlanningAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
     /// <summary>Create enrollment. Uses durable Scheduling eligibility coordination.</summary>
     [HttpPost("enrollments", Name = "createEnrollment")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> CreateEnrollment(Guid schoolId, CreateEnrollmentRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         SchoolRules.EnrollmentFields(request);
@@ -79,7 +79,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     }
     /// <summary>Assign group/programme. Requires Scheduling coordination and verified Learning programme applicability; missing integration is absent.</summary>
     [HttpPut("enrollments/{enrollmentId:guid}/group-assignment", Name = "assignEnrollmentGroup")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> AssignGroup(Guid schoolId, Guid enrollmentId, GroupAssignmentRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         SchoolRules.Id(request.GroupId);
@@ -89,7 +89,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     }
     /// <summary>End enrollment. No lifecycle activation without Scheduling and completion evidence where required.</summary>
     [HttpPost("enrollments/{enrollmentId:guid}/termination", Name = "endEnrollment")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> EndEnrollment(Guid schoolId, Guid enrollmentId, StatusRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         if (request.Status is not ("Completed" or "Withdrawn" or "Transferred" or "Cancelled"))
@@ -99,7 +99,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     }
     /// <summary>End membership through durable Scheduling coordination and Learning authority invalidation.</summary>
     [HttpPost("memberships/{membershipId:guid}/termination", Name = "endMembership")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> EndMembership(Guid schoolId, Guid membershipId, AcceptInvitationRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         SchoolRules.Revision(request.ExpectedRevision);
@@ -107,7 +107,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     }
     /// <summary>Assign a teacher to a group. Activation is unavailable without Scheduling coordination.</summary>
     [HttpPost("groups/{groupId:guid}/teacher-assignments", Name = "assignTeacher")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> Teacher(Guid schoolId, Guid groupId, TeacherAssignmentRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         SchoolRules.Id(request.TeacherId);
@@ -116,7 +116,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     }
     /// <summary>Change school status through durable Scheduling coordination and Learning authority invalidation.</summary>
     [HttpPost("status", Name = "changeSchoolStatus")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> Status(Guid schoolId, StatusRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         if (request.Status is not ("Active" or "Inactive"))
@@ -126,7 +126,7 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     }
     /// <summary>Change branch status through durable Scheduling coordination and Learning authority invalidation.</summary>
     [HttpPost("branches/{branchId:guid}/status", Name = "changeBranchStatus")]
-    [ProducesResponseType<ProblemDetails>(503)]
+    [ProducesResponseType<SchoolChangeResponse>(200), ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> BranchStatus(Guid schoolId, Guid branchId, StatusRequest request, [FromHeader(Name = "Idempotency-Key")] Guid operation, CancellationToken ct)
     {
         if (request.Status is not ("Active" or "Inactive"))
