@@ -40,11 +40,20 @@ public static class DatabaseExceptionTranslator
                     new ConflictException("BUSINESS_RULE_REJECTED", "The command violates a business rule.", exception),
                 _ => new PersistenceFailureException(postgres.SqlState, postgres.ConstraintName, exception)
             };
-        if (exception is NpgsqlException { IsTransient: true })
+        // A broken connection reaches this boundary bare, inside DbUpdateException (SaveChanges) or inside the
+        // InvalidOperationException EF Core raises for a query; all three are the same retryable outage.
+        if (LostConnection(exception))
             return new ServiceUnavailableException("DATABASE_UNAVAILABLE", "The database is unavailable.", exception);
         if (exception is DbUpdateException)
             return new PersistenceFailureException(null, null, exception);
         return null;
+    }
+
+    private static bool LostConnection(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+            if (current is NpgsqlException { IsTransient: true } and not PostgresException) return true;
+        return false;
     }
 
     /// <summary>Runs a database operation and throws the translated exception when the failure is recognised.</summary>

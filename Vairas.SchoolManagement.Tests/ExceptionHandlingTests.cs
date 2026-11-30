@@ -59,6 +59,24 @@ public sealed class ExceptionHandlingTests
         Assert.That(translated, Is.Not.InstanceOf<BusinessException>());
     }
 
+    [TestCase("save")]
+    [TestCase("query")]
+    [TestCase("direct")]
+    public void A_lost_database_connection_is_a_retryable_outage_however_the_provider_wraps_it(string wrapper)
+    {
+        // Npgsql marks a broken connection as transient; EF Core wraps it differently for SaveChanges and for queries.
+        var lost = new NpgsqlException("Exception while reading from stream", new System.IO.IOException("connection reset"));
+        Exception thrown = wrapper switch
+        {
+            "save" => new DbUpdateException("An error occurred while saving the entity changes.", lost),
+            "query" => new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", lost),
+            _ => lost
+        };
+        var translated = DatabaseExceptionTranslator.Translate(thrown);
+        Assert.That(translated, Is.TypeOf<ServiceUnavailableException>());
+        Assert.That(((BusinessException)translated!).Code, Is.EqualTo("DATABASE_UNAVAILABLE"));
+    }
+
     [Test]
     public void Business_exceptions_and_cancellation_pass_through_untranslated()
     {

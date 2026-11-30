@@ -193,6 +193,33 @@ public sealed class SchoolIntegrationTests
     }
 
     [Test]
+    public async Task Command_time_never_precedes_the_last_recorded_command_when_the_database_clock_steps_back()
+    {
+        var school = await env.SeedSchool();
+        using var issued = await env.Request(HttpMethod.Post, $"/api/v1/schools/{school}/invitations", env.Administrator, new { targetUserId = env.Target.UserId, role = "Teacher" }, Guid.NewGuid());
+        Assert.That(issued.StatusCode, Is.EqualTo(HttpStatusCode.Created), await issued.Content.ReadAsStringAsync());
+        // A command recorded 30 seconds "in the future" is what the next command sees after the clock stepped back by 30 seconds.
+        DateTimeOffset last;
+        await using (var connection = new NpgsqlConnection(env.SchoolOwner))
+        {
+            await connection.OpenAsync();
+            await using var insert = new NpgsqlCommand("""
+                INSERT INTO school_operation SELECT (jsonb_populate_record(o, jsonb_build_object('operation_id', gen_random_uuid(),
+                    'requested_at', clock_timestamp() + interval '30 seconds', 'resolved_at', clock_timestamp() + interval '30 seconds'))).*
+                FROM school_operation o WHERE school_id = @school LIMIT 1 RETURNING resolved_at
+                """, connection);
+            insert.Parameters.AddWithValue("school", school);
+            last = new DateTimeOffset((DateTime)(await insert.ExecuteScalarAsync())!, TimeSpan.Zero);
+        }
+        using var scope = env.Factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<ISchoolStore>();
+        await using (var write = await store.OpenAsync(school, true, default))
+            Assert.That(await write.NowAsync(default), Is.GreaterThan(last));
+        await using (var read = await store.OpenAsync(school, false, default))
+            Assert.That(await read.NowAsync(default), Is.LessThan(last));
+    }
+
+    [Test]
     public async Task Invitations_use_real_UM_School_provider_and_gate_denies_new_membership()
     {
         var school = await env.SeedSchool();

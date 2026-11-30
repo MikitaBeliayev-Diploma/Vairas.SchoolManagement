@@ -39,7 +39,7 @@ public sealed class SchoolStore(IDbContextFactory<SchoolDbContext> factory) : IS
             await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '3s'", ct);
             if (write)
                 await db.Set<School>().FromSqlInterpolated($"SELECT * FROM school WHERE school_id={schoolId} FOR UPDATE").LoadAsync(ct);
-            return new Session(db, transaction);
+            return new Session(db, transaction, write);
         }
         catch { await db.DisposeAsync(); throw; }
     }
@@ -48,7 +48,7 @@ public sealed class SchoolStore(IDbContextFactory<SchoolDbContext> factory) : IS
         await using var db = await factory.CreateDbContextAsync(ct);
         return await db.Database.SqlQuery<Guid>($"""SELECT school_id AS "Value" FROM public.school_self_discovery({userId},{studentId})""").ToArrayAsync(ct);
     }
-    private sealed class Session(SchoolDbContext db, IDbContextTransaction transaction) : ISchoolSession
+    private sealed class Session(SchoolDbContext db, IDbContextTransaction transaction, bool write) : ISchoolSession
     {
         public Task<T?> FindAsync<T>(Expression<Func<T, bool>> predicate, CancellationToken ct) where T : class => DatabaseExceptionTranslator.GuardAsync(() => db.Set<T>().SingleOrDefaultAsync(predicate, ct));
         public async Task<IReadOnlyList<T>> ListAsync<T>(Expression<Func<T, bool>> predicate, CancellationToken ct) where T : class => await DatabaseExceptionTranslator.GuardAsync<IReadOnlyList<T>>(async () => await db.Set<T>().Where(predicate).ToArrayAsync(ct));
@@ -61,7 +61,15 @@ public sealed class SchoolStore(IDbContextFactory<SchoolDbContext> factory) : IS
                 query = query.Where(x => x.CreatedAt > after.Created || x.CreatedAt == after.Created && x.InvitationId.CompareTo(after.Id) > 0);
             return await query.OrderBy(x => x.CreatedAt).ThenBy(x => x.InvitationId).Take(take).ToArrayAsync(ct);
         }
-        public Task<DateTimeOffset> NowAsync(CancellationToken ct) => db.Database.SqlQueryRaw<DateTimeOffset>("""SELECT clock_timestamp() AS "Value" """).SingleAsync(ct);
+        // The database clock can step back (time synchronisation). A command must never record a time earlier than the
+        // school's last recorded command, or the period and ordering constraints reject an otherwise valid change.
+        // Under the school row lock of a write session the last operation time is a stable floor.
+        public Task<DateTimeOffset> NowAsync(CancellationToken ct) => DatabaseExceptionTranslator.GuardAsync(() => db.Database.SqlQueryRaw<DateTimeOffset>(write
+            ? """
+              SELECT GREATEST(clock_timestamp(), COALESCE((SELECT max(GREATEST(requested_at, COALESCE(resolved_at, requested_at))) + interval '1 microsecond'
+                  FROM school_operation WHERE school_id = NULLIF(current_setting('vairas.school_id', true), '')::uuid), '-infinity'::timestamptz)) AS "Value"
+              """
+            : """SELECT clock_timestamp() AS "Value" """).SingleAsync(ct));
         public void Add<T>(T entity) where T : class => db.Add(entity);
         public Task CommitAsync(CancellationToken ct) => DatabaseExceptionTranslator.GuardAsync(async () =>
         {
