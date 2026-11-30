@@ -6,6 +6,19 @@ namespace Vairas.SchoolManagement.Configuration;
 
 public sealed class ApiDocumentTransformer(IOptions<SchedulingDependencyOptions> scheduling) : IOpenApiDocumentTransformer
 {
+    /// <summary>Operations whose action serves more than one route cannot carry a route name; they are named here.</summary>
+    private static readonly Dictionary<string, string> OperationIds = new(StringComparer.Ordinal)
+    {
+        ["POST /internal/v1/scheduling/snapshots"] = "readSchedulingSnapshot",
+        ["GET /internal/v1/scheduling/access"] = "readSchedulingAccess",
+        ["POST /internal/v1/scheduling/rule-scope"] = "authorizeRuleScope",
+        ["GET /internal/v1/scheduling/coordination/{operationId}"] = "getCoordinationDecision",
+        ["POST /api/v1/schools/{schoolId}/memberships/{membershipId}/permissions"] = "grantMembershipPermission",
+        ["POST /api/v1/schools/{schoolId}/permission-grants/{grantId}/revocation"] = "revokePermissionGrant",
+        ["GET /api/v1/schools/{schoolId}/activation-operations/{operationId}"] = "getActivationOperation",
+        ["POST /api/v1/schools/{schoolId}/activation-operations/{operationId}/abort"] = "abortActivationOperation",
+        ["POST /api/v1/schools/{schoolId}/enrollments/{enrollmentId}/group-removal"] = "removeEnrollmentFromGroup",
+    };
     public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken ct)
     {
         document.Info.Title = "Vairas School Management API";
@@ -48,6 +61,11 @@ public sealed class ApiDocumentTransformer(IOptions<SchedulingDependencyOptions>
                     operation.Responses.Remove("204");
                     operation.Description = (operation.Description ?? "") + " This build fails before effects with ACTIVATION_INTEGRATION_NOT_READY; it never reports a fabricated pending operation.";
                 }
+            }
+        foreach (var (namedPath, namedItem) in document.Paths)
+            foreach (var (namedMethod, named) in namedItem.Operations ?? [])
+            {
+                if (string.IsNullOrEmpty(named.OperationId) && OperationIds.TryGetValue(namedMethod.Method + " " + namedPath, out var operationId)) named.OperationId = operationId;
             }
         return Task.CompletedTask;
     }
