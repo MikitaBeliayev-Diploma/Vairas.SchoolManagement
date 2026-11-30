@@ -59,11 +59,14 @@ public sealed class SchedulingCoordinationTests:BusinessFixture
         await Coordinator.ChangeAsync(School,Guid.NewGuid(),new("AssignGroup",enrollment.ResultId,1,GroupId:Group,ProgramVersionId:Guid.NewGuid()),Admin,default);
         Assert.That(Client.Transitions.Values.Last().Rosters.Single().Participants.Single().StudentId,Is.EqualTo(Student));
         Assert.That(Store.Rows.OfType<GroupRosterRevision>().Count(),Is.EqualTo(2));
+        var assigned=Store.Rows.OfType<SchoolLearningOutbox>().Single(x=>x.EventType=="StudentAssignedToGroup");Assert.That(assigned.AggregateId,Is.EqualTo(Group));
+        Assert.That(assigned.Payload,Does.Contain(enrollment.ResultId.ToString("D")).And.Contain(Group.ToString("D")).And.Contain("effectiveAt"));
         // Removal when no future lessons remain still writes a new retained empty basis.
         Client.Impacts=[];
         await Coordinator.ChangeAsync(School,Guid.NewGuid(),new("RemoveGroup",enrollment.ResultId,2,GroupId:Group),Admin,default);
         Assert.That(Store.Rows.OfType<StudentGroupMembership>().Single().LeftAt,Is.Not.Null);
         Assert.That(Store.Rows.OfType<GroupRosterRevision>().Count(),Is.EqualTo(3));
+        Assert.That(Store.Rows.OfType<SchoolLearningOutbox>().Single(x=>x.EventType=="StudentRemovedFromGroup").Payload,Does.Contain(Group.ToString("D")));
     }
     [Test]
     public async Task Student_and_teacher_snapshots_require_exact_scope_interval_and_bindings()
@@ -109,5 +112,10 @@ public sealed class SchedulingCoordinationTests:BusinessFixture
             default:command=new(kind,target,1,Status:"Inactive");break;
         }
         var result=await Coordinator.ChangeAsync(School,Guid.NewGuid(),command,Admin,default);Assert.That(result.State,Is.EqualTo("Committed"));Assert.That(Store.Rows.OfType<School>().Single().Revision,Is.EqualTo(2));
+        // The documented integration facts are queued with the change, in the same transaction.
+        var facts=Store.Rows.OfType<SchoolLearningOutbox>().ToArray();
+        if(kind=="EndMembership"){var ended=facts.Single(x=>x.EventType=="SchoolMembershipEnded");Assert.That(ended.AggregateId,Is.EqualTo(target));Assert.That(ended.Payload,Does.Contain(Target.ToString("D")).And.Contain("\"role\":\"Teacher\"").And.Contain("endedAt"));}
+        if(kind=="AssignTeacher"){var teacher=facts.Single(x=>x.EventType=="TeacherAssignedToGroup");Assert.That(teacher.AggregateId,Is.EqualTo(Group));Assert.That(teacher.Payload,Does.Contain(Teacher.ToString("D")).And.Contain("assignedAt"));}
+        Assert.That(facts.Count(x=>x.EventType is "SchoolMembershipEnded" or "TeacherAssignedToGroup"),Is.EqualTo(kind is "EndMembership" or "AssignTeacher"?1:0));
     }
 }
