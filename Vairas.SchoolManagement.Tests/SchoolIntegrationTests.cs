@@ -50,7 +50,7 @@ public sealed class SchoolIntegrationTests
             Assert.That(issued.StatusCode, Is.EqualTo(HttpStatusCode.Created), await issued.Content.ReadAsStringAsync());
             var invitation = (await issued.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("resource").GetProperty("invitationId").GetGuid();
             await IntegrationEnvironment.Sql(env.UserOwner,
-                $"UPDATE user_profile SET status='Inactive',revision=revision+1,updated_at=clock_timestamp() WHERE user_id='{issuer.UserId:D}'");
+                $"UPDATE user_profile SET status='Inactive',revision=revision+1,updated_at=GREATEST(clock_timestamp(),created_at) WHERE user_id='{issuer.UserId:D}'");
             using var result = await IntegrationEnvironment.Send(env.Users, HttpMethod.Post, "/api/v1/users/me/teacher-profile",
                 target.Tokens.AccessToken, new { schoolId = school, invitationId = invitation }, Guid.NewGuid());
             Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), await result.Content.ReadAsStringAsync());
@@ -163,7 +163,7 @@ public sealed class SchoolIntegrationTests
     {
         var school = await env.SeedSchool();
         if (inactive)
-            await IntegrationEnvironment.Sql(env.SchoolOwner, $"UPDATE school SET status='Inactive',revision=revision+1,updated_at=clock_timestamp() WHERE school_id='{school:D}'");
+            await IntegrationEnvironment.Sql(env.SchoolOwner, $"UPDATE school SET status='Inactive',revision=revision+1,updated_at=GREATEST(clock_timestamp(),updated_at) WHERE school_id='{school:D}'");
         using var foreign = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school:D}", env.Outsider);
         using var absent = await env.Request(HttpMethod.Get, $"/api/v1/schools/{Guid.NewGuid():D}", env.Outsider);
         Assert.That(foreign.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
@@ -179,7 +179,7 @@ public sealed class SchoolIntegrationTests
     {
         var school = await env.SeedSchool();
         if (inactive)
-            await IntegrationEnvironment.Sql(env.SchoolOwner, $"UPDATE school SET status='Inactive',revision=revision+1,updated_at=clock_timestamp() WHERE school_id='{school:D}'");
+            await IntegrationEnvironment.Sql(env.SchoolOwner, $"UPDATE school SET status='Inactive',revision=revision+1,updated_at=GREATEST(clock_timestamp(),updated_at) WHERE school_id='{school:D}'");
         using var foreign = await env.Request(HttpMethod.Get, $"/api/v1/users/me/invitations?schoolId={school:D}", env.Outsider);
         using var absent = await env.Request(HttpMethod.Get, $"/api/v1/users/me/invitations?schoolId={Guid.NewGuid():D}", env.Outsider);
         Assert.That(foreign.StatusCode, Is.EqualTo(HttpStatusCode.OK));
