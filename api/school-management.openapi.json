@@ -9697,6 +9697,10 @@
           "evidenceRevalidation": {
             "type": "boolean",
             "default": false
+          },
+          "lessonInstructor": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -10215,6 +10219,16 @@
           "validUntil": {
             "type": "string",
             "format": "date-time"
+          },
+          "teacherUserIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

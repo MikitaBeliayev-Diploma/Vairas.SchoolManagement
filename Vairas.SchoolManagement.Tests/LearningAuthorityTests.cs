@@ -30,6 +30,17 @@ public sealed class LearningAuthorityTests : BusinessFixture
         Enroll();TrainingGroup().CategoryCode="B";InGroup();Member(Target,SchoolRole.Teacher);Assigned(Guid.NewGuid());
         Error(()=>Read(),"NOT_FOUND");
     }
+    [Test] public async Task The_instructor_of_a_lesson_is_admitted_to_that_learner_without_a_group_assignment()
+    {
+        // AC-028 / AC-059 / AC-075: Learning Tracking asserts the lesson from its verified source; School checks the profile is the caller's.
+        Enroll();TrainingGroup().CategoryCode="B";InGroup();Member(Target,SchoolRole.Teacher);Assigned(Guid.NewGuid());
+        var a=await Learning.AuthorityAsync(new(School,Target,Enrollment,Teacher,LessonInstructor:true),default);
+        Assert.That((a.Allowed,a.AssignedTeacher,a.Assessor,a.Administrator),Is.EqualTo((true,false,false,false)));
+        // Without the lesson the same teacher stays outside, and another member cannot present this teacher's profile.
+        Error(()=>Read(),"NOT_FOUND");
+        base.Member(Other,SchoolRole.Teacher);
+        Error(()=>Learning.AuthorityAsync(new(School,Other,Enrollment,Teacher,LessonInstructor:true),default),"NOT_FOUND");
+    }
     [Test] public void Ended_and_revoked_assignments_no_longer_admit()
     {
         Enroll();TrainingGroup().CategoryCode="B";InGroup();var membership=Member(Target,SchoolRole.Teacher);var assignment=Assigned(Group);

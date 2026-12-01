@@ -36,6 +36,14 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             if (binding.Active && binding.UserId == request.ActorUserId)
                 assigned = (await s.ListAsync<TeacherGroupAssignment>(x => x.SchoolId == request.SchoolId && x.GroupId == assignedGroup && x.TeacherId == teacherId, ct)).Any(x => x.AssignedAt <= now && (x.EndedAt is null || x.EndedAt > now));
         }
+        // The instructor who gave a lesson to this learner is admitted for that learner even without a group assignment.
+        // Learning Tracking asserts the lesson from its verified Scheduling source; School confirms the profile is the caller's.
+        var lessonInstructor = false;
+        if (!admin && teacher && !assigned && request.LessonInstructor && request.TeacherId is Guid instructorId && enrollment is not null)
+        {
+            var binding = await activity.BindingAsync("Teacher", instructorId, ct);
+            lessonInstructor = binding.Active && binding.UserId == request.ActorUserId;
+        }
         var self = false;
         if (!admin && enrollment is not null && roles.Any(x => x.Role == SchoolRole.Student))
         {
@@ -43,7 +51,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             self = binding.Active && binding.UserId == request.ActorUserId;
         }
         var integration = request.ActorUserId == Guid.Empty;
-        var allowed = integration || admin || self || teacher && (assessor || assigned || enrollment is null && groupId is null);
+        var allowed = integration || admin || self || teacher && (assessor || assigned || lessonInstructor || enrollment is null && groupId is null);
         if (!allowed) throw SchoolErrors.Missing();
         // Evidence-only validation is a read-only owner leaf used while School completes its own coordination.
         // New Learning commands always request ordinary admission and remain blocked by pending coordination.

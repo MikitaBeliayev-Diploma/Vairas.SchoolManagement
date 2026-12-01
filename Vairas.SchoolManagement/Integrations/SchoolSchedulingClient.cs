@@ -30,7 +30,8 @@ public sealed class SchoolSchedulingClient(IHttpClientFactory clients,IWorkloadT
     public async Task ValidateProgrammeAsync(Guid school,Guid enrollment,Guid group,Guid programme,CancellationToken ct)
     {
         var result=await Send<ProgrammeDecision>(options.LearningBaseUrl,"internal/v1/scheduling/programme-applicability",new{schoolId=school,enrollmentId=enrollment,groupId=group,programVersionId=programme},ct);
-        if(!result.Allowed || result.SchoolId!=school || result.EnrollmentId!=enrollment || result.GroupId!=group || result.ProgramVersionId!=programme || result.ValidUntil<=DateTimeOffset.UtcNow)throw SchoolErrors.Dependency();
+        if(result.SchoolId!=school || result.EnrollmentId!=enrollment || result.GroupId!=group || result.ProgramVersionId!=programme || result.ValidUntil<=DateTimeOffset.UtcNow)throw SchoolErrors.Dependency();
+        if(!result.Allowed)throw SchoolErrors.Conflict("PROGRAMME_NOT_APPLICABLE");
     }
     private sealed record ProgrammeDecision(bool Allowed,Guid SchoolId,Guid EnrollmentId,Guid GroupId,Guid ProgramVersionId,DateTimeOffset ValidUntil);
 }
