@@ -17,12 +17,18 @@ public static class SchoolRules
     }
     public static string Text(string? text, int max) => text is null || string.IsNullOrWhiteSpace(text) || text.Trim().Length > max ? throw SchoolErrors.Invalid() : text.Trim();
     public static string? Optional(string? text, int max) => text is null ? null : Text(text, max);
+    /// <summary>
+    /// The driving licence categories of Directive 2006/126/EC, Article 4. An enrollment names exactly one of them; any other
+    /// text is an inconsistent category (AC-002), not a new category.
+    /// </summary>
+    public static readonly IReadOnlySet<string> LicenceCategories = new HashSet<string>(StringComparer.Ordinal)
+        { "AM", "A1", "A2", "A", "B1", "B", "BE", "C1", "C1E", "C", "CE", "D1", "D1E", "D", "DE" };
     /// <summary>US-001 / AC-002: reject an enrollment request naming every invalid field; nothing is created.</summary>
     public static void EnrollmentFields(CreateEnrollmentRequest? request)
     {
         var fields = new List<string>();
         if (request is null || request.StudentId == Guid.Empty) fields.Add("studentId");
-        if (request is null || string.IsNullOrWhiteSpace(request.LicenseCategory) || request.LicenseCategory.Trim().Length > 20) fields.Add("licenseCategory");
+        if (request is null || string.IsNullOrWhiteSpace(request.LicenseCategory) || !LicenceCategories.Contains(request.LicenseCategory.Trim())) fields.Add("licenseCategory");
         if (fields.Count > 0) throw new InvalidFieldsException(fields);
     }
     public static void Fresh(SchoolActor actor, DateTimeOffset now)

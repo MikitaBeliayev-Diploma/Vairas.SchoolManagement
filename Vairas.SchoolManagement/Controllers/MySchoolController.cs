@@ -17,15 +17,25 @@ public sealed class MySchoolController(ISchoolService school, ISchoolActorFactor
     /// <summary>List only invitations addressed to the authenticated global UserId.</summary>
     [HttpGet("invitations", Name = "getMyInvitations")]
     public async Task<ActionResult<InvitationListResponse>> Invitations(Guid? schoolId, int? limit, string? cursor, CancellationToken ct) => Ok(await school.MyInvitationsAsync(schoolId, limit ?? 20, cursor, await actors.CreateAsync(HttpContext, ct), ct));
-    /// <summary>Read only the caller's enrollments, independently across schools and categories.</summary>
+    /// <summary>
+    /// Read the caller's own enrollments; with scope "school" and a schoolId, the enrollments of that school the caller may
+    /// see under the current school relationships (an administrator all, a teacher those of the assigned groups).
+    /// </summary>
     [HttpGet("enrollments", Name = "getMyEnrollments")]
-    public async Task<ActionResult<IReadOnlyList<EnrollmentResponse>>> Enrollments(CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<EnrollmentResponse>>> Enrollments([FromQuery] string? scope, [FromQuery] Guid? schoolId, CancellationToken ct)
     {
+        if (scope is not (null or "mine" or "school") || scope == "school" && schoolId is null) throw new BadRequestException("VALIDATION_FAILED", "The request is invalid.");
+        if (scope == "school")
+        {
+            // A delegated token is bound to one school; the assistant cannot widen it by naming another.
+            if (Vairas.Delegation.ReadPreviewDelegation.Marked(User) && Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2).School != schoolId) throw SchoolErrors.Missing();
+            return Ok(await school.VisibleEnrollmentsAsync(schoolId!.Value, await actors.CreateAsync(HttpContext, ct), ct));
+        }
         var result = await school.MyEnrollmentsAsync(await actors.CreateAsync(HttpContext, ct), ct);
         if (Vairas.Delegation.ReadPreviewDelegation.Marked(User))
         {
-            var scope = Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2);
-            return Ok(result.Where(e => e.SchoolId == scope.School).ToArray());
+            var bound = Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2);
+            return Ok(result.Where(e => e.SchoolId == bound.School).ToArray());
         }
         return Ok(result);
     }
