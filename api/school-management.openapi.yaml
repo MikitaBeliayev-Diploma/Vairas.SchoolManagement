@@ -7285,6 +7285,9 @@ components:
         actorUserId:
           type: string
           format: uuid
+        allocating:
+          type: boolean
+          default: true
     SchoolAuthorityRequest:
       required:
       - actorUserId
