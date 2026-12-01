@@ -289,8 +289,9 @@ public sealed partial class SchoolService(ISchoolStore store, IUserActivity acti
     {
         await using var s = await Open(school, actor, true, false, ct);
         var now = await s.NowAsync(ct);
-        // These owners are evaluated for the selected draft period at submission, not guessed by this preliminary read.
-        var missing = new List<string> { "DraftSpecificSchedulingValidation", "LearningRequirementValidation" };
+        // AC-007: only what School itself knows is reported here. What Scheduling and Learning Tracking say about one draft
+        // is kept with that draft (its missing items); this read never claims a gap it has not established.
+        var missing = new List<string>();
         var groups = await s.ListAsync<TrainingGroup>(x => x.SchoolId == school && x.StartedAt <= now && (x.EndedAt == null || x.EndedAt > now), ct);
         var enrollments = await s.ListAsync<StudentEnrollment>(x => x.SchoolId == school && x.Status == EnrollmentStatus.Active, ct);
         var memberships = await s.ListAsync<StudentGroupMembership>(x => x.SchoolId == school && x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now), ct);
@@ -308,7 +309,7 @@ public sealed partial class SchoolService(ISchoolStore store, IUserActivity acti
             if (own.Any(x => groups.Any(g => g.GroupId == x.GroupId && g.CategoryCode != null && g.CategoryCode != enrollment.CategoryCode))) issues.Add("GroupCategoryMismatch");
             return new EnrollmentPlanningInputsResponse(enrollment.EnrollmentId, issues);
         }).ToArray();
-        return new(school, false, missing) { Enrollments = gaps };
+        return new(school, missing.Count == 0 && gaps.All(x => x.MissingItems.Count == 0), missing) { Enrollments = gaps };
     }
     public async Task RejectActivationAsync(Guid school, string target, Guid id, Guid operation, long? revision, SchoolActor actor, CancellationToken ct)
     {

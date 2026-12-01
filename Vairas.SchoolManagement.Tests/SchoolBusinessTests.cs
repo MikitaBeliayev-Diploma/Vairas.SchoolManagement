@@ -154,8 +154,10 @@ public sealed class SchoolBusinessTests : BusinessFixture
         TrainingGroup();
         p = await Service.PlanningAsync(School, Admin, default);
         Assert.That(p.MissingItems, Does.Not.Contain("ActiveEnrollments"));
-        // Owner-specific checks are evaluated for the selected draft period at submission, so the preliminary read names them as open.
-        Assert.That(p.MissingItems, Does.Contain("DraftSpecificSchedulingValidation").And.Contain("LearningRequirementValidation"));
+        // AC-007: the read names only gaps School established; it invents no placeholder for the checks of other owners,
+        // which are kept with each draft.
+        Assert.That(p.MissingItems, Has.None.EqualTo("DraftSpecificSchedulingValidation").And.None.EqualTo("LearningRequirementValidation"));
+        Assert.That(p.Complete, Is.EqualTo(p.MissingItems.Count == 0 && p.Enrollments!.All(x => x.MissingItems.Count == 0)));
     }
     [TestCase("School")]
     [TestCase("Branch")]
