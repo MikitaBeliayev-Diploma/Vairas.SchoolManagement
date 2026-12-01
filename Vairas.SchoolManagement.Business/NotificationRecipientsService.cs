@@ -35,6 +35,9 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
         var memberships = await verify.ListAsync<SchoolMembership>(x => x.SchoolId == request.SchoolId, ct);
         var users = bindings.Where(x => x.Binding.Active && x.Binding.UserId != Guid.Empty && memberships.Any(m => m.UserId == x.Binding.UserId
             && m.Role == x.Role && SchoolRules.Effective(m, time))).Select(x => x.Binding.UserId).Distinct().Order().ToArray();
-        return new(request.SchoolId, current.Name, current.Revision, users, started.AddSeconds(30));
+        // A person who is both the learner and the instructor of the same lesson is addressed as the learner.
+        var teachers = bindings.Where(x => x.Role == SchoolRole.Teacher && users.Contains(x.Binding.UserId)
+            && !bindings.Any(o => o.Role == SchoolRole.Student && o.Binding.UserId == x.Binding.UserId)).Select(x => x.Binding.UserId).Distinct().Order().ToArray();
+        return new(request.SchoolId, current.Name, current.Revision, users, started.AddSeconds(30), teachers);
     }
 }
