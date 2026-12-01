@@ -41,7 +41,7 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
             if(student is null || e.StudentId!=r.StudentId || e.CategoryCode!=r.Category || e.Status!=EnrollmentStatus.Active || !SchoolRules.Covers(e.StartedAt,e.EndedAt,r.StartsAt,r.EndsAt))throw SchoolErrors.Denied();
             if(!(await s.ListAsync<SchoolMembership>(x=>x.SchoolId==r.SchoolId && x.UserId==student.UserId && x.Role==SchoolRole.Student,ct)).Any(x=>SchoolRules.Covers(x.StartedAt,x.EndedAt,r.StartsAt,r.EndsAt)))throw SchoolErrors.Denied();
             if(!admin && !(value.ActorUserId==student.UserId && roles.Any(x=>x.Role==SchoolRole.Student)) && !(value.ActorUserId==teacher.UserId && roles.Any(x=>x.Role==SchoolRole.Teacher)))throw SchoolErrors.Missing();
-            await IdentityHolds.RequireNoneAsync(s,r.SchoolId,[enrollment],ct);
+            if(value.Allocating)await IdentityHolds.RequireNoneAsync(s,r.SchoolId,[enrollment],admin,ct);
         }
         else if(r.GroupId is Guid group)
         {
@@ -52,7 +52,6 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
             var roster=await s.ListAsync<GroupRosterMember>(x=>x.SchoolId==r.SchoolId && x.GroupId==group && x.MembershipRevision==g.MembershipRevision,ct);
             participants=roster.Where(x=>SchoolRules.Covers(x.JoinedAt,x.LeftAt,r.StartsAt,r.EndsAt) && SchoolRules.Covers(x.EnrollmentStartedAt,x.EnrollmentEndedAt,r.StartsAt,r.EndsAt)).Select(x=>new SchedulingParticipant(x.EnrollmentId,x.StudentId)).ToArray();
             if(participants.Length==0 || participants.Select(x=>x.StudentId).Distinct().Count()!=participants.Length)throw SchoolErrors.Conflict("AMBIGUOUS_PARTICIPANT");
-            await IdentityHolds.RequireNoneAsync(s,r.SchoolId,participants.Select(x=>x.EnrollmentId).ToArray(),ct);
             var isParticipant=false;
             foreach(var participant in participants)
             {
@@ -63,6 +62,7 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
                 if(binding.UserId==value.ActorUserId && roles.Any(x=>x.Role==SchoolRole.Student))isParticipant=true;
             }
             if(!admin && value.ActorUserId!=teacher.UserId && !isParticipant)throw SchoolErrors.Missing();
+            if(value.Allocating)await IdentityHolds.RequireNoneAsync(s,r.SchoolId,participants.Select(x=>x.EnrollmentId).ToArray(),admin,ct);
             membership=g.MembershipRevision;
         }
         else throw SchoolErrors.Invalid();

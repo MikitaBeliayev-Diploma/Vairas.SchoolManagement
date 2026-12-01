@@ -97,6 +97,10 @@ public sealed class SchedulingCoordinationTests:BusinessFixture
         Assert.That(Business.ThrowsBusinessAsync(async()=>await Service.RaiseIdentityHoldAsync(School,Enrollment,new("IDENTITY_UNVERIFIED"),Guid.NewGuid(),Admin,default)).Code,Is.EqualTo("IDENTITY_HOLD_EXISTS"));
         var blocked=Business.ThrowsBusinessAsync(async()=>await Coordinator.SnapshotAsync(new(input,AdminUser),default));
         Assert.That((blocked.HttpStatus(),blocked.Code),Is.EqualTo((409,"IDENTITY_UNRESOLVED")));
+        // The hold stops new allocations only: an existing lesson is still read and completed, and only the administrator is told why.
+        Assert.That((await Coordinator.SnapshotAsync(new(input,AdminUser,false),default)).StudentId,Is.EqualTo(Student));
+        Assert.That((await Coordinator.SnapshotAsync(new(input,Other,false),default)).StudentId,Is.EqualTo(Student));
+        Assert.That(Business.ThrowsBusinessAsync(async()=>await Coordinator.SnapshotAsync(new(input,Other),default)).HttpStatus(),Is.EqualTo(403));
         await Service.ResolveMembershipReviewAsync(School,hold.ReviewId,new("Identity checked against the passport; one person."),Admin,default);
         Assert.That((await Coordinator.SnapshotAsync(new(input,AdminUser),default)).StudentId,Is.EqualTo(Student));
         // A learner profile bound to no active account is itself an unresolved identity.

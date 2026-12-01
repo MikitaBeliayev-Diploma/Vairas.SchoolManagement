@@ -71,7 +71,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             participants = (await s.ListAsync<StudentEnrollment>(x => x.SchoolId == request.SchoolId && ids.Contains(x.EnrollmentId) && x.Status == EnrollmentStatus.Active, ct)).Select(x => new LearningParticipant(x.EnrollmentId, x.StudentId)).OrderBy(x => x.EnrollmentId).ToArray();
         }
         if (participants.Length == 0 || participants.Select(x => x.StudentId).Distinct().Count() != participants.Length || teachers.Length == 0) throw SchoolErrors.Conflict("PLANNING_RESOURCES_INCOMPLETE");
-        await IdentityHolds.RequireNoneAsync(s, request.SchoolId, participants.Select(x => x.EnrollmentId).ToArray(), ct);
+        await IdentityHolds.RequireNoneAsync(s, request.SchoolId, participants.Select(x => x.EnrollmentId).ToArray(), true, ct);
         return new(request.SchoolId, authority.Category, branch, teachers, participants, authority.ValidUntil);
     }
 }
