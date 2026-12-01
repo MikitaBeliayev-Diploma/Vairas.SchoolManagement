@@ -75,6 +75,33 @@ public sealed partial class SchoolService : IMembershipReviewService
         return ReviewDto(row);
     }
 
+    /// <summary>The reasons an identity hold may state. Each blocks planning and booking for the enrollment until resolved.</summary>
+    public static readonly IReadOnlySet<string> IdentityHoldReasons = new HashSet<string>(StringComparer.Ordinal) { "IDENTITY_UNVERIFIED", "IDENTITY_AMBIGUOUS", "IDENTITY_DUPLICATE_SUSPECTED" };
+
+    /// <summary>
+    /// AC-087: put an enrollment on hold until the identity of its learner is corrected. Nothing is merged, ended or
+    /// guessed: the hold only blocks planning and booking, and an administrator lifts it by recording the correction.
+    /// </summary>
+    public async Task<MembershipReviewResponse> RaiseIdentityHoldAsync(Guid school, Guid enrollment, RaiseIdentityHoldRequest request, Guid operation, SchoolActor actor, CancellationToken ct)
+    {
+        SchoolRules.Id(enrollment); SchoolRules.Id(operation);
+        if (request?.Reason is not { } reason || !IdentityHoldReasons.Contains(reason)) throw SchoolErrors.Invalid();
+        await using var s = await Open(school, actor, true, true, ct);
+        var row = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == enrollment, ct) ?? throw SchoolErrors.Missing();
+        var replay = await s.FindAsync<MembershipReview>(x => x.SourceEventId == operation && x.TargetKind == "Enrollment" && x.TargetId == enrollment, ct);
+        if (replay is not null) return replay.SchoolId == school && replay.ReasonCode == reason ? ReviewDto(replay) : throw SchoolErrors.Conflict("IDEMPOTENCY_KEY_REUSED");
+        if ((await s.ListAsync<MembershipReview>(x => x.SchoolId == school && x.TargetKind == "Enrollment" && x.TargetId == enrollment && x.ResolvedAt == null, ct)).Any(x => IdentityHoldReasons.Contains(x.ReasonCode)))
+            throw SchoolErrors.Conflict("IDENTITY_HOLD_EXISTS");
+        // The subject is the account the learner profile is bound to, when there is one; an absent binding is itself the problem.
+        Guid subject;
+        try { subject = (await activity.BindingAsync("Student", row.StudentId, ct)).UserId; }
+        catch (BusinessException e) when (e is NotFoundException or ForbiddenException) { subject = Guid.Empty; }
+        var hold = new MembershipReview { ReviewId = Guid.NewGuid(), SchoolId = school, TargetKind = "Enrollment", TargetId = enrollment, ReasonCode = reason,
+            SubjectRole = "Student", SubjectUserId = subject, SourceEventId = operation, RaisedAt = await s.NowAsync(ct) };
+        s.Add(hold); await s.CommitAsync(ct);
+        return ReviewDto(hold);
+    }
+
     private static MembershipReviewResponse ReviewDto(MembershipReview x) => new(x.ReviewId, x.SchoolId, x.TargetKind, x.TargetId, x.ReasonCode, x.SubjectRole,
         x.SubjectUserId, x.SourceEventId, x.RaisedAt, x.ResolvedAt, x.ResolvedByUserId, x.ResolutionNote);
 }

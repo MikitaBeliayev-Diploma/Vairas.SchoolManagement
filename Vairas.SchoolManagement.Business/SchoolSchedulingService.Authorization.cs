@@ -27,8 +27,10 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
         var started=clock.GetUtcNow();await activity.RequireActiveAsync(value.ActorUserId,ct);
         var teacher=await activity.BindingAsync("Teacher",r.TeacherId,ct);if(!teacher.Active)throw SchoolErrors.Denied();
         ProfileBinding? student=r.StudentId is Guid studentId?await activity.BindingAsync("Student",studentId,ct):null;
-        if(student is not null && !student.Active)throw SchoolErrors.Denied();
         await using var s=await store.OpenAsync(r.SchoolId,false,ct);var (school,roles,admin)=await Scope(s,r.SchoolId,value.ActorUserId,ct);var now=await s.NowAsync(ct);
+        // AC-087: a learner profile that is bound to no active account has no established identity. The administrator is told
+        // so; anyone else is simply denied.
+        if(student is not null && !student.Active)throw admin?SchoolErrors.Conflict("IDENTITY_UNRESOLVED"):SchoolErrors.Denied();
         var branch=await s.FindAsync<Branch>(x=>x.SchoolId==r.SchoolId && x.BranchId==r.BranchId && x.Status==SchoolStatus.Active,ct)??throw SchoolErrors.Missing();
         var teacherRoles=await s.ListAsync<SchoolMembership>(x=>x.SchoolId==r.SchoolId && x.UserId==teacher.UserId && x.Role==SchoolRole.Teacher,ct);
         if(!teacherRoles.Any(x=>Current(x,now) && SchoolRules.Covers(x.StartedAt,x.EndedAt,r.StartsAt,r.EndsAt)))throw SchoolErrors.Denied();
@@ -39,6 +41,7 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
             if(student is null || e.StudentId!=r.StudentId || e.CategoryCode!=r.Category || e.Status!=EnrollmentStatus.Active || !SchoolRules.Covers(e.StartedAt,e.EndedAt,r.StartsAt,r.EndsAt))throw SchoolErrors.Denied();
             if(!(await s.ListAsync<SchoolMembership>(x=>x.SchoolId==r.SchoolId && x.UserId==student.UserId && x.Role==SchoolRole.Student,ct)).Any(x=>SchoolRules.Covers(x.StartedAt,x.EndedAt,r.StartsAt,r.EndsAt)))throw SchoolErrors.Denied();
             if(!admin && !(value.ActorUserId==student.UserId && roles.Any(x=>x.Role==SchoolRole.Student)) && !(value.ActorUserId==teacher.UserId && roles.Any(x=>x.Role==SchoolRole.Teacher)))throw SchoolErrors.Missing();
+            await IdentityHolds.RequireNoneAsync(s,r.SchoolId,[enrollment],ct);
         }
         else if(r.GroupId is Guid group)
         {
@@ -49,6 +52,7 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
             var roster=await s.ListAsync<GroupRosterMember>(x=>x.SchoolId==r.SchoolId && x.GroupId==group && x.MembershipRevision==g.MembershipRevision,ct);
             participants=roster.Where(x=>SchoolRules.Covers(x.JoinedAt,x.LeftAt,r.StartsAt,r.EndsAt) && SchoolRules.Covers(x.EnrollmentStartedAt,x.EnrollmentEndedAt,r.StartsAt,r.EndsAt)).Select(x=>new SchedulingParticipant(x.EnrollmentId,x.StudentId)).ToArray();
             if(participants.Length==0 || participants.Select(x=>x.StudentId).Distinct().Count()!=participants.Length)throw SchoolErrors.Conflict("AMBIGUOUS_PARTICIPANT");
+            await IdentityHolds.RequireNoneAsync(s,r.SchoolId,participants.Select(x=>x.EnrollmentId).ToArray(),ct);
             var isParticipant=false;
             foreach(var participant in participants)
             {

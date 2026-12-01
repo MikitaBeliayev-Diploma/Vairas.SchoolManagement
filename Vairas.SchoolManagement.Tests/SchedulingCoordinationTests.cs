@@ -81,6 +81,29 @@ public sealed class SchedulingCoordinationTests:BusinessFixture
         Business.ThrowsBusinessAsync(async()=>await Coordinator.SnapshotAsync(new(input with {Category="C"},AdminUser),default));
     }
     [Test]
+    public async Task An_identity_hold_blocks_booking_until_an_administrator_records_the_correction()
+    {
+        // AC-087: nothing is merged or guessed; the enrollment is simply not planned or booked while the hold is open.
+        var branch=Guid.NewGuid();Member(Target,SchoolRole.Teacher);Member(Other,SchoolRole.Student);
+        Activity.Bindings[Teacher]=new("Teacher",Teacher,Target,true);Activity.Bindings[Student]=new("Student",Student,Other,true);
+        Store.Rows.Add(new Branch {SchoolId=School,BranchId=branch,Name="Branch",Status=SchoolStatus.Active,Revision=1});
+        Store.Rows.Add(new StudentEnrollment {SchoolId=School,EnrollmentId=Enrollment,StudentId=Student,CategoryCode="B",Status=EnrollmentStatus.Active,StartedAt=Clock.Now.AddDays(-1),Revision=1});
+        var input=new SchedulingInput(School,branch,Teacher,"B",Clock.Now.AddDays(1),Clock.Now.AddDays(1).AddMinutes(45),Enrollment,Student,Guid.NewGuid());
+        var operation=Guid.NewGuid();
+        Assert.That(Business.ThrowsBusinessAsync(async()=>await Service.RaiseIdentityHoldAsync(School,Enrollment,new("ANYTHING"),operation,Admin,default)).Code,Is.EqualTo("VALIDATION_FAILED"));
+        var hold=await Service.RaiseIdentityHoldAsync(School,Enrollment,new("IDENTITY_DUPLICATE_SUSPECTED"),operation,Admin,default);
+        Assert.That((hold.TargetKind,hold.TargetId,hold.SubjectUserId,hold.ResolvedAt),Is.EqualTo(("Enrollment",Enrollment,Other,(DateTimeOffset?)null)));
+        Assert.That(await Service.RaiseIdentityHoldAsync(School,Enrollment,new("IDENTITY_DUPLICATE_SUSPECTED"),operation,Admin,default),Is.EqualTo(hold),"a repeated request is replayed");
+        Assert.That(Business.ThrowsBusinessAsync(async()=>await Service.RaiseIdentityHoldAsync(School,Enrollment,new("IDENTITY_UNVERIFIED"),Guid.NewGuid(),Admin,default)).Code,Is.EqualTo("IDENTITY_HOLD_EXISTS"));
+        var blocked=Business.ThrowsBusinessAsync(async()=>await Coordinator.SnapshotAsync(new(input,AdminUser),default));
+        Assert.That((blocked.HttpStatus(),blocked.Code),Is.EqualTo((409,"IDENTITY_UNRESOLVED")));
+        await Service.ResolveMembershipReviewAsync(School,hold.ReviewId,new("Identity checked against the passport; one person."),Admin,default);
+        Assert.That((await Coordinator.SnapshotAsync(new(input,AdminUser),default)).StudentId,Is.EqualTo(Student));
+        // A learner profile bound to no active account is itself an unresolved identity.
+        Activity.Bindings[Student]=new("Student",Student,Other,false);
+        Assert.That(Business.ThrowsBusinessAsync(async()=>await Coordinator.SnapshotAsync(new(input,AdminUser),default)).Code,Is.EqualTo("IDENTITY_UNRESOLVED"));
+    }
+    [Test]
     public async Task Deterministic_Scheduling_rejection_does_not_apply_School_changes()
     {
         Client.RejectPrepare=true;Activity.Bindings[Student]=new("Student",Student,Target,true);

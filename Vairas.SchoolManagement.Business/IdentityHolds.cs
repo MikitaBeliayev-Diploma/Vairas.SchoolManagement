@@ -1,0 +1,17 @@
+using Vairas.SchoolManagement.Domain;
+
+namespace Vairas.SchoolManagement.Business;
+
+/// <summary>
+/// AC-087: while the identity of an enrollment's learner is on hold, the enrollment is neither planned nor booked.
+/// The refusal names no person; it tells the administrator that an identity correction is required.
+/// </summary>
+internal static class IdentityHolds
+{
+    public static async Task RequireNoneAsync(ISchoolSession s, Guid school, Guid[] enrollments, CancellationToken ct)
+    {
+        if (enrollments.Length == 0) return;
+        var open = await s.ListAsync<MembershipReview>(x => x.SchoolId == school && x.TargetKind == "Enrollment" && enrollments.Contains(x.TargetId) && x.ResolvedAt == null, ct);
+        if (open.Any(x => SchoolService.IdentityHoldReasons.Contains(x.ReasonCode))) throw SchoolErrors.Conflict("IDENTITY_UNRESOLVED");
+    }
+}
