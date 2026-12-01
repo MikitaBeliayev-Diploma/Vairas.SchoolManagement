@@ -193,6 +193,23 @@ public sealed class SchoolIntegrationTests
     }
 
     [Test]
+    public async Task Planning_references_are_confirmed_only_for_the_school_administrator_and_own_resources()
+    {
+        var school = await env.SeedSchool(targetTeacher: true); var other = await env.SeedSchool();
+        using var scope = env.Factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ISchoolSchedulingService>();
+        var allowed = await service.PlanningReferencesAsync(new(school, env.Administrator.UserId, [], [], []), default);
+        Assert.That(allowed.Allowed, Is.True);
+        // An identifier that is not this school's enrollment or group is denied without saying whether it exists elsewhere.
+        Assert.That(Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () => await service.PlanningReferencesAsync(new(school, env.Administrator.UserId, [Guid.NewGuid()], [], []), default))!.Code, Is.EqualTo("ACCESS_DENIED"));
+        Assert.That(Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () => await service.PlanningReferencesAsync(new(school, env.Administrator.UserId, [], [Guid.NewGuid()], []), default))!.Code, Is.EqualTo("ACCESS_DENIED"));
+        Assert.That(Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () => await service.PlanningReferencesAsync(new(school, env.Administrator.UserId, [], [], [Guid.NewGuid()]), default)), Is.Not.Null);
+        // Only an administrator of that school may ask.
+        Assert.That(Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () => await service.PlanningReferencesAsync(new(school, env.Target.UserId, [], [], []), default)), Is.Not.Null);
+        Assert.That(Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () => await service.PlanningReferencesAsync(new(other, env.Outsider.UserId, [], [], []), default)), Is.Not.Null);
+    }
+
+    [Test]
     public async Task Command_time_never_precedes_the_last_recorded_command_when_the_database_clock_steps_back()
     {
         var school = await env.SeedSchool();

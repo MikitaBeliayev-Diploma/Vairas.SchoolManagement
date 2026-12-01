@@ -69,6 +69,28 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
         return new(r.SchoolId,school.Revision,value.ActorUserId,r.TeacherId,r.BranchId,true,admin,admin && grants.Any(x=>x.Permission==Permission.SchoolRuleOwner && Grant(x,now)),admin && access.LessonCorrectionUserIds.Contains(value.ActorUserId),teacherAssessor,roles.Any(x=>x.Role==SchoolRole.Teacher),
             r.EnrollmentId,r.StudentId,r.GroupId,membership,r.Category,participants,r.StartsAt,r.EndsAt,started.AddSeconds(30));
     }
+    /// <summary>
+    /// AC-010: a draft may name only enrollments, groups and teachers of its own school. The answer does not say which
+    /// reference failed, so a foreign identifier is indistinguishable from an unknown one.
+    /// </summary>
+    public async Task<PlanningReferencesResponse> PlanningReferencesAsync(PlanningReferencesRequest r,CancellationToken ct)
+    {
+        var enrollments=r.EnrollmentIds??[];var groups=r.GroupIds??[];var teachers=r.TeacherIds??[];
+        if(enrollments.Length>1000 || groups.Length>1000 || teachers.Length>1000)throw SchoolErrors.Invalid();
+        var authority=await AccessAsync(r.SchoolId,r.ActorUserId,ct);if(!authority.Administrator)throw SchoolErrors.Denied();
+        await using var s=await store.OpenAsync(r.SchoolId,false,ct);
+        var known=(await s.ListAsync<StudentEnrollment>(x=>x.SchoolId==r.SchoolId,ct)).Select(x=>x.EnrollmentId).ToHashSet();
+        if(enrollments.Any(x=>!known.Contains(x)))throw SchoolErrors.Denied();
+        var ownGroups=(await s.ListAsync<TrainingGroup>(x=>x.SchoolId==r.SchoolId,ct)).Select(x=>x.GroupId).ToHashSet();
+        if(groups.Any(x=>!ownGroups.Contains(x)))throw SchoolErrors.Denied();
+        if(teachers.Length>0)
+        {
+            var members=(await s.ListAsync<SchoolMembership>(x=>x.SchoolId==r.SchoolId && x.Role==SchoolRole.Teacher,ct)).Where(x=>Current(x,clock.GetUtcNow())).Select(x=>x.UserId).ToHashSet();
+            foreach(var teacher in teachers.Distinct())
+            {var binding=await activity.BindingAsync("Teacher",teacher,ct);if(!binding.Active || !members.Contains(binding.UserId))throw SchoolErrors.Denied();}
+        }
+        return new(true,r.SchoolId,r.ActorUserId);
+    }
     public async Task<RuleScopeResponse> RuleScopeAsync(RuleScopeRequest r,CancellationToken ct)
     {
         var authority=await AccessAsync(r.SchoolId,r.ActorUserId,ct);if(!authority.RuleOwner)throw SchoolErrors.Denied();

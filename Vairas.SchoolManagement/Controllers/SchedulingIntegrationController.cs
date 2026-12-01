@@ -15,6 +15,9 @@ public sealed class SchedulingIntegrationController(ISchoolSchedulingService ser
     /// <summary>Authorize the exact School rule resource scope.</summary>
     [HttpPost("rule-scope"),Authorize(Policy="school.scheduling.read")]
     public async Task<ActionResult<RuleScopeResponse>> RuleScope(RuleScopeRequest request,CancellationToken ct)=>Ok(await service.RuleScopeAsync(request,ct));
+    /// <summary>Confirm that every resource named by a scheduling draft belongs to the administrator's school.</summary>
+    [HttpPost("planning-references"),Authorize(Policy="school.scheduling.read")]
+    public async Task<ActionResult<PlanningReferencesResponse>> PlanningReferences(PlanningReferencesRequest request,CancellationToken ct)=>Ok(await service.PlanningReferencesAsync(request,ct));
     /// <summary>Return the durable local decision for Scheduling finalize/abort reconciliation.</summary>
     [HttpGet("coordination/{operationId:guid}"),Authorize(Policy="school.coordination.read")]
     public async Task<ActionResult<SchedulingDecision>> Decision(Guid operationId,Guid schoolId,CancellationToken ct)=>Ok(await service.DecisionAsync(schoolId,operationId,ct));

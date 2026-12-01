@@ -12,6 +12,7 @@ public sealed class ApiDocumentTransformer(IOptions<SchedulingDependencyOptions>
         ["POST /internal/v1/scheduling/snapshots"] = "readSchedulingSnapshot",
         ["GET /internal/v1/scheduling/access"] = "readSchedulingAccess",
         ["POST /internal/v1/scheduling/rule-scope"] = "authorizeRuleScope",
+        ["POST /internal/v1/scheduling/planning-references"] = "authorizePlanningReferences",
         ["GET /internal/v1/scheduling/coordination/{operationId}"] = "getCoordinationDecision",
         ["POST /api/v1/schools/{schoolId}/memberships/{membershipId}/permissions"] = "grantMembershipPermission",
         ["POST /api/v1/schools/{schoolId}/permission-grants/{grantId}/revocation"] = "revokePermissionGrant",
