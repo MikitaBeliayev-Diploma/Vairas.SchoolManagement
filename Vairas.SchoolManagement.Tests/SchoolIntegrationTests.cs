@@ -157,6 +157,22 @@ public sealed class SchoolIntegrationTests
         using var anonymous = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}", null);
         Assert.That(anonymous.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
+    [Test]
+    public async Task People_names_come_from_real_UM_for_the_administrator_only()
+    {
+        var school = await env.SeedSchool(targetTeacher: true);
+        using var allowed = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}/people", env.Administrator);
+        var text = await allowed.Content.ReadAsStringAsync();
+        Assert.That(allowed.StatusCode, Is.EqualTo(HttpStatusCode.OK), text);
+        var people = JsonDocument.Parse(text).RootElement.EnumerateArray().ToArray();
+        Assert.That(people.Select(x => x.GetProperty("userId").GetGuid()), Is.EquivalentTo(new[] { env.Administrator.UserId, env.Target.UserId }));
+        Assert.That(people.All(x => !string.IsNullOrWhiteSpace(x.GetProperty("firstName").GetString())), Is.True);
+        Assert.That(text, Does.Not.Contain("email").IgnoreCase.And.Not.Contain("phone").IgnoreCase);
+        using var teacher = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}/people", env.Target);
+        Assert.That(teacher.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using var outsider = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}/people", env.Outsider);
+        Assert.That(outsider.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
     [TestCase(false)]
     [TestCase(true)]
     public async Task Foreign_school_lifecycle_is_not_disclosed(bool inactive)

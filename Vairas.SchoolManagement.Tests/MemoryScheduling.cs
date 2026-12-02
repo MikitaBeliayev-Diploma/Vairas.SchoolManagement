@@ -12,5 +12,6 @@ internal sealed class MemoryScheduling:ISchoolSchedulingClient
     public Task<SchedulingTransitionOutcome> FinishAsync(Guid school,Guid operation,string decision,CancellationToken ct)
     {Finishes++;if(FailFinish)throw SchoolErrors.Dependency();return Task.FromResult(new SchedulingTransitionOutcome(operation,school,decision=="abort"?"Aborted":"Committed",Transitions[operation].AfterRevision));}
     public Task<IReadOnlyList<SchedulingImpact>> ImpactsAsync(Guid school,string kind,Guid target,DateTimeOffset from,CancellationToken ct)=>Task.FromResult<IReadOnlyList<SchedulingImpact>>(Impacts);
-    public Task ValidateProgrammeAsync(Guid school,Guid enrollment,Guid group,Guid programme,CancellationToken ct)=>Task.CompletedTask;
+    public string? ProgrammeRefusal{get;set;}
+    public Task ValidateProgrammeAsync(Guid school,Guid enrollment,Guid group,Guid programme,CancellationToken ct)=>ProgrammeRefusal is string code?throw SchoolErrors.Conflict(code):Task.CompletedTask;
 }

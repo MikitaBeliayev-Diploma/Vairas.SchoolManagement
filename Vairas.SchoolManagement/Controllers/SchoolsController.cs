@@ -63,6 +63,9 @@ public sealed class SchoolsController(ISchoolService school, ISchoolActorFactory
     /// <summary>Read school-local roles; global profiles do not imply these roles.</summary>
     [HttpGet("memberships", Name = "getMemberships")]
     public async Task<ActionResult<IReadOnlyList<MembershipResponse>>> Memberships(Guid schoolId, CancellationToken ct) => Ok(await school.MembershipsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+    /// <summary>Read the names and role identifiers of the people of the school; current school administrator only. No contacts.</summary>
+    [HttpGet("people", Name = "listSchoolPeople")]
+    public async Task<ActionResult<IReadOnlyList<SchoolPersonResponse>>> People(Guid schoolId, CancellationToken ct) => Ok(await school.PeopleAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
     /// <summary>Read a specific enrollment under self, school administrator or assigned-teacher authority.</summary>
     [HttpGet("enrollments/{enrollmentId:guid}", Name = "getEnrollment")]
     public async Task<ActionResult<EnrollmentResponse>> Enrollment(Guid schoolId, Guid enrollmentId, CancellationToken ct) => Ok(await school.EnrollmentAsync(schoolId, enrollmentId, await actors.CreateAsync(HttpContext, ct), ct));

@@ -37,7 +37,23 @@ public sealed partial class SchoolService
     }
     public async Task<IReadOnlyList<EnrollmentResponse>> VisibleEnrollmentsAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
+        var (result, learners) = await VisibleCoreAsync(school, actor, ct);
+        if (learners.Length == 0 || result.Count == 0) return result;
+        // Names are for the school administrator only and only decorate the list: without User Management the list is
+        // returned without them. The school snapshot is closed before User Management is asked.
+        IReadOnlyList<PersonName> names;
+        try { names = await activity.NamesAsync(learners, ct); }
+        catch (BusinessException) { return result; }
+        var byStudent = names.Where(x => x.StudentId.HasValue).GroupBy(x => x.StudentId!.Value).ToDictionary(x => x.Key, x => x.First());
+        return result.Select(e => byStudent.TryGetValue(e.StudentId, out var n) ? e with { StudentName = n.FirstName + " " + n.LastName } : e).ToArray();
+    }
+    private async Task<(List<EnrollmentResponse> Result, Guid[] Learners)> VisibleCoreAsync(Guid school, SchoolActor actor, CancellationToken ct)
+    {
         await using var session = await Open(school, actor, false, false, ct);
+        var administrator = await Admin(session, school, actor.UserId, await session.NowAsync(ct), ct) is not null;
+        var learners = administrator
+            ? (await session.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.Role == SchoolRole.Student, ct)).Select(x => x.UserId).Distinct().ToArray()
+            : [];
         var rows = await session.ListAsync<StudentEnrollment>(x => x.SchoolId == school, ct);
         var result = new List<EnrollmentResponse>();
         foreach (var row in rows)
@@ -52,6 +68,6 @@ public sealed partial class SchoolService
             }
             catch (NotFoundException) { }
         }
-        return result;
+        return (result, learners);
     }
 }

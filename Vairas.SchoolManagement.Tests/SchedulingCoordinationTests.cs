@@ -7,6 +7,20 @@ public sealed class SchedulingCoordinationTests:BusinessFixture
 {
     private MemoryScheduling Client=null!;private SchoolSchedulingService Coordinator=null!;
     [SetUp]public void Configure(){Client=new();Access.PlatformOperatorUserIds=[AdminUser];Coordinator=new(Store,Activity,Access,Client,Clock);}
+    [Test]public void Non_administrator_learns_nothing_about_referenced_group_programme_or_student()
+    {
+        // AC-006: the owners are not asked before the caller is known to administer the school, so a foreign or
+        // inapplicable group/programme and an unknown student all look the same as a plain denial.
+        Member(Target,SchoolRole.Teacher);Client.ProgrammeRefusal="PROGRAMME_NOT_APPLICABLE";
+        foreach(var actor in new[]{Actor(Other),Actor(Target)})
+        {
+            var assign=Business.ThrowsBusinessAsync(async()=>await Coordinator.ChangeAsync(School,Guid.NewGuid(),new("AssignGroup",Enrollment,1,GroupId:Guid.NewGuid(),ProgramVersionId:Guid.NewGuid()),actor,default));
+            Assert.That((assign.HttpStatus(),assign.Code),Is.EqualTo((404,"NOT_FOUND")));
+            var enrol=Business.ThrowsBusinessAsync(async()=>await Coordinator.ChangeAsync(School,Guid.NewGuid(),new("CreateEnrollment",Guid.NewGuid(),StudentId:Guid.NewGuid(),Category:"B"),actor,default));
+            Assert.That((enrol.HttpStatus(),enrol.Code),Is.EqualTo((404,"NOT_FOUND")));
+        }
+        Assert.That(Store.Commits,Is.Zero);
+    }
     [Test]
     public async Task Enrollment_activation_is_recoverable_and_not_effective_before_Scheduling_finalization()
     {

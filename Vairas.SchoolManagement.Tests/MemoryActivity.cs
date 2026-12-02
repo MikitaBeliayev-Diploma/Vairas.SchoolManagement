@@ -17,6 +17,9 @@ public sealed class MemoryActivity : IUserActivity
         return Task.CompletedTask;
     }
     public Task<ProfileBinding> BindingAsync(string kind, Guid profile, CancellationToken ct) => Task.FromResult(Bindings.TryGetValue(profile, out var b) ? b : throw SchoolErrors.Dependency());
+    public Dictionary<Guid, PersonName> Names { get; } = [];
+    public Task<IReadOnlyList<PersonName>> NamesAsync(IReadOnlyCollection<Guid> users, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PersonName>>(users.Where(Names.ContainsKey).Select(x => Names[x]).ToList());
     public UserRoleProfiles? Profiles { get; set; }
     public Task<UserRoleProfiles> RoleProfilesAsync(Guid user, CancellationToken ct) => Task.FromResult(Profiles ?? throw SchoolErrors.Dependency());
 }

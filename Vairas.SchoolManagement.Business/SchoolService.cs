@@ -254,6 +254,25 @@ public sealed partial class SchoolService(ISchoolStore store, IUserActivity acti
         await using var s = await Open(school, actor, true, false, ct);
         return (await s.ListAsync<SchoolMembership>(x => x.SchoolId == school, ct)).Select(x => new MembershipResponse(x.MembershipId, x.UserId, x.Role, x.StartedAt, x.EndedAt, x.Revision)).ToArray();
     }
+    /// <summary>Names of the people of the school for its current administrator only; a platform operator without an
+    /// administrator membership is not told names. The membership snapshot closes before User Management is asked.</summary>
+    public async Task<IReadOnlyList<SchoolPersonResponse>> PeopleAsync(Guid school, SchoolActor actor, CancellationToken ct)
+    {
+        IReadOnlyList<SchoolMembership> memberships; DateTimeOffset now;
+        await using (var s = await Open(school, actor, true, false, ct))
+        {
+            now = await s.NowAsync(ct);
+            if (await Admin(s, school, actor.UserId, now, ct) is null) throw SchoolErrors.Missing();
+            memberships = await s.ListAsync<SchoolMembership>(x => x.SchoolId == school, ct);
+        }
+        var users = memberships.Select(x => x.UserId).Distinct().ToArray();
+        if (users.Length == 0) return [];
+        var names = await activity.NamesAsync(users, ct);
+        return names.Select(n => new SchoolPersonResponse(n.UserId, n.FirstName, n.LastName,
+                memberships.Where(m => m.UserId == n.UserId && SchoolRules.Effective(m, now)).Select(m => m.Role.ToString()).Distinct().Order().ToArray(),
+                n.StudentId, n.TeacherId))
+            .OrderBy(x => x.LastName, StringComparer.CurrentCulture).ThenBy(x => x.FirstName, StringComparer.CurrentCulture).ThenBy(x => x.UserId).ToArray();
+    }
     public async Task<EnrollmentResponse> EnrollmentAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);

@@ -17,6 +17,7 @@ public interface ISchoolService
     Task<GroupResponse> GroupAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct);
     Task<MutationResponse<GroupResponse>> SaveGroupAsync(Guid school, Guid? id, Guid operation, CreateGroupRequest request, long? expected, SchoolActor actor, CancellationToken ct);
     Task<IReadOnlyList<MembershipResponse>> MembershipsAsync(Guid school, SchoolActor actor, CancellationToken ct);
+    Task<IReadOnlyList<SchoolPersonResponse>> PeopleAsync(Guid school, SchoolActor actor, CancellationToken ct);
     Task<EnrollmentResponse> EnrollmentAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct);
     Task<IReadOnlyList<EnrollmentResponse>> MyEnrollmentsAsync(SchoolActor actor, CancellationToken ct);
     Task<MutationResponse<InvitationResponse>> IssueAsync(Guid school, Guid operation, IssueInvitationRequest request, SchoolActor actor, CancellationToken ct);

@@ -15,17 +15,18 @@ namespace Vairas.SchoolManagement.Integrations;
 public sealed class WorkloadTokens(IHttpClientFactory factory, IOptions<DependencyOptions> optionsSettings, TimeProvider clock) : IWorkloadTokens, IDisposable
 {
     private readonly DependencyOptions options = optionsSettings.Value;
-    private readonly SemaphoreSlim gate = new(1, 1); private string? token; private DateTimeOffset expires;
-    public async Task<string> GetAsync(CancellationToken ct)
+    private readonly SemaphoreSlim gate = new(1, 1); private readonly Dictionary<string, (string Token, DateTimeOffset Expires)> cache = new(StringComparer.Ordinal);
+    public Task<string> GetAsync(CancellationToken ct) => GetAsync(options.Scope, ct);
+    public async Task<string> GetAsync(string scope, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         try
         {
-            if (token is not null && expires > clock.GetUtcNow().AddSeconds(30))
-                return token;
+            if (cache.TryGetValue(scope, out var cached) && cached.Expires > clock.GetUtcNow().AddSeconds(30))
+                return cached.Token;
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(options.AuthBaseUrl), "connect/token"))
             {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["client_id"] = options.ClientId, ["client_secret"] = options.ClientSecret, ["scope"] = options.Scope })
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["client_id"] = options.ClientId, ["client_secret"] = options.ClientSecret, ["scope"] = scope })
             };
             using var response = await factory.CreateClient("dependencies").SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
@@ -33,9 +34,8 @@ public sealed class WorkloadTokens(IHttpClientFactory factory, IOptions<Dependen
             var value = await response.Content.ReadFromJsonAsync<Token>(ct);
             if (value is null || string.IsNullOrWhiteSpace(value.AccessToken) || value.TokenType != "Bearer" || value.ExpiresIn <= 30)
                 throw SchoolErrors.Dependency();
-            token = value.AccessToken;
-            expires = clock.GetUtcNow().AddSeconds(Math.Min(value.ExpiresIn, 3600));
-            return token;
+            cache[scope] = (value.AccessToken, clock.GetUtcNow().AddSeconds(Math.Min(value.ExpiresIn, 3600)));
+            return value.AccessToken;
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || e is OperationCanceledException && !ct.IsCancellationRequested) { throw SchoolErrors.Dependency(); }
         finally { gate.Release(); }

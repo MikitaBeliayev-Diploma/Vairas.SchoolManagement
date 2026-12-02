@@ -7,4 +7,7 @@ public sealed class DependencyOptions
     public string ClientId { get; set; } = "school-management";
     public string ClientSecret { get; set; } = "";
     public string Scope { get; set; } = "identity.validate profiles.status.read profiles.binding.read";
+    /// <summary>Requested in a separate token, only to read display names for the school administrator: a deployment
+    /// that does not grant it loses the names, not the other User Management checks.</summary>
+    public string NamesScope { get; set; } = "profiles.names.read";
 }

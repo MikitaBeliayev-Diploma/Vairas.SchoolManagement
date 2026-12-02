@@ -19,6 +19,13 @@ public sealed partial class SchoolSchedulingService
                 if(saved.Fingerprint!=fingerprint || saved.ActorUserId!=actor.UserId)throw SchoolErrors.Conflict("IDEMPOTENCY_KEY_REUSED");
                 return await ResumeAsync(school,operation,ct);
             }
+            // AC-006: only a current administrator (or the platform operator) learns anything about the referenced
+            // student, teacher, group or programme; everyone else gets the same 404 before any owner is asked.
+            if(request.Kind!="AcceptInvitation" && !Operator(actor.UserId))
+            {
+                var now=await replay.NowAsync(ct);
+                if(!(await replay.ListAsync<SchoolMembership>(x=>x.SchoolId==school && x.UserId==actor.UserId && x.Role==SchoolRole.Administrator,ct)).Any(x=>Current(x,now)))throw SchoolErrors.Missing();
+            }
         }
         Guid? targetUser=null;
         if(request.StudentId is Guid student){var binding=await activity.BindingAsync("Student",student,ct);if(!binding.Active)throw SchoolErrors.Denied();targetUser=binding.UserId;}

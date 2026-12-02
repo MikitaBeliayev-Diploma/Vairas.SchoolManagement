@@ -33,5 +33,16 @@ public sealed class UserActivity(IDependencyTransport transport, IOptions<Depend
     }
     public Task<UserRoleProfiles> RoleProfilesAsync(Guid userId, CancellationToken ct) =>
         transport.SendAsync<UserRoleProfiles>(options.UserManagementBaseUrl, $"internal/v1/users/{userId:D}/role-profiles", null, null, ct);
+    public async Task<IReadOnlyList<PersonName>> NamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        var result = new List<PersonName>();
+        foreach (var chunk in userIds.Distinct().Chunk(500))
+        {
+            var page = await transport.SendAsync<PersonName[]>(options.UserManagementBaseUrl, "internal/v1/users/names", new { userIds = chunk }, null, ct, options.NamesScope);
+            if (page.Any(x => !chunk.Contains(x.UserId))) throw SchoolErrors.Dependency();
+            result.AddRange(page);
+        }
+        return result;
+    }
     private sealed record Status(Guid UserId, bool Active);
 }

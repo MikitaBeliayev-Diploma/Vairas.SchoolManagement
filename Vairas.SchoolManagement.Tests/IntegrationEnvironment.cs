@@ -140,7 +140,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         };
         var clients = new Dictionary<string, string[]>
         {
-            ["school-management"] = ["identity.validate", "profiles.status.read", "profiles.binding.read"],
+            ["school-management"] = ["identity.validate", "profiles.status.read", "profiles.binding.read", "profiles.names.read"],
             ["user-management"] = ["identity.validate", "school.profile-provisioning", "confirmations.validate"],
             ["scheduling"] = ["school.eligibility.read", "school.participants.read"],
             ["vehicle-management"] = ["school.vehicle-authority.read"]
@@ -166,7 +166,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
             services.AddDbContext<VairasDbContext>(o => o.UseVairasPostgres(users.Runtime));
             services.Configure<UmDependencies>(o => { o.ClientSecret = Secret; });
             services.Configure<UmOutbox>(o => o.Enabled = false);
-            services.Configure<UmJwt>(o => o.WorkloadClients["school-management"] = ["profiles.status.read", "profiles.binding.read"]);
+            services.Configure<UmJwt>(o => o.WorkloadClients["school-management"] = ["profiles.status.read", "profiles.binding.read", "profiles.names.read"]);
             services.AddHttpClient("dependencies").ConfigurePrimaryHttpMessageHandler(() => new Bridge(this));
             ConfigureJwt(services);
             ConfigureUsers?.Invoke(services);
