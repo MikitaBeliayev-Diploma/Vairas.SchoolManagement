@@ -6489,6 +6489,9 @@ components:
         evidenceRevalidation:
           type: boolean
           default: false
+        lessonInstructor:
+          type: boolean
+          default: false
     LearningAuthorityResponse:
       required:
       - schoolId
@@ -6856,6 +6859,13 @@ components:
         validUntil:
           type: string
           format: date-time
+        teacherUserIds:
+          type:
+          - 'null'
+          - array
+          items:
+            type: string
+            format: uuid
     OperationStatus:
       enum:
       - Pending
