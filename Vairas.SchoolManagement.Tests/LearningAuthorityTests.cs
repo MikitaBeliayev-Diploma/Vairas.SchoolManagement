@@ -41,6 +41,14 @@ public sealed class LearningAuthorityTests : BusinessFixture
         base.Member(Other,SchoolRole.Teacher);
         Error(()=>Learning.AuthorityAsync(new(School,Other,Enrollment,Teacher,LessonInstructor:true),default),"NOT_FOUND");
     }
+    [Test] public void A_conflict_about_the_enrollment_is_told_only_to_an_admitted_caller()
+    {
+        // R.34: two current group associations are a conflict for the administrator, but an outsider learns nothing (404).
+        Enroll();TrainingGroup().CategoryCode="B";InGroup();
+        Store.Rows.Add(new StudentGroupMembership{MembershipId=Guid.NewGuid(),SchoolId=School,EnrollmentId=Enrollment,GroupId=Guid.NewGuid(),JoinedAt=Clock.Now.AddDays(-1)});
+        Error(()=>Learning.AuthorityAsync(new(School,Other,Enrollment),default),"NOT_FOUND");
+        Error(()=>Learning.AuthorityAsync(new(School,AdminUser,Enrollment),default),"AMBIGUOUS_PROGRAMME_ASSOCIATION");
+    }
     [Test] public void Ended_and_revoked_assignments_no_longer_admit()
     {
         Enroll();TrainingGroup().CategoryCode="B";InGroup();var membership=Member(Target,SchoolRole.Teacher);var assignment=Assigned(Group);

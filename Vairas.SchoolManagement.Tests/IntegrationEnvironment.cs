@@ -245,8 +245,10 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
     {
         var school = Guid.NewGuid();
         var operation = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow.AddMinutes(-1);
         await using var db = OwnerDb();
+        // The seed is dated by the database clock, as every School command is (R.28): right after Docker starts its clock
+        // can lag the host's by more than a minute, and a host-dated operation would date later commands in the future.
+        var now = (await db.Database.SqlQueryRaw<DateTimeOffset>("SELECT clock_timestamp() AS \"Value\"").SingleAsync()).AddMinutes(-1);
         db.Add(new School { SchoolId = school, Name = "Synthetic School", Revision = 1, Status = SchoolStatus.Active, CreatedAt = now, UpdatedAt = now });
         db.Add(new SchoolOperation { SchoolId = school, OperationId = operation, CommandName = "IsolatedTestFixture", TargetKind = "School", TargetId = school, ActorUserId = Administrator.UserId, Channel = OperationChannel.Internal, Status = OperationStatus.Committed, RequestFingerprint = new string('a', 64), RequestedAt = now, ResolvedAt = now, AuthorityBasis = "synthetic test fixture", OutcomeCode = "TEST_ONLY" });
         db.Add(new SchoolMembership { SchoolId = school, MembershipId = Guid.NewGuid(), UserId = Administrator.UserId, Role = SchoolRole.Administrator, Revision = 1, StartedAt = now, LastOperationId = operation });

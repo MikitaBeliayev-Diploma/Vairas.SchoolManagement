@@ -15,18 +15,21 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         var grants = await s.ListAsync<MembershipPermissionGrant>(x => x.SchoolId == request.SchoolId && ids.Contains(x.MembershipId) && x.Permission == Permission.Assessor, ct);
         var assessor = teacher && grants.Any(x => x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now));
         StudentEnrollment? enrollment = null; StudentGroupMembership? association = null; TrainingGroup? group = null;
+        // Conflicts about the enrollment are told only to a caller who is admitted to it (R.34): they are decided below the
+        // admission check, so a caller without access cannot learn that the enrollment exists.
+        string? conflict = null;
         if (request.EnrollmentId is Guid enrollmentId)
         {
             enrollment = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == request.SchoolId && x.EnrollmentId == enrollmentId, ct) ?? throw SchoolErrors.Missing();
             var groups = (await s.ListAsync<StudentGroupMembership>(x => x.SchoolId == request.SchoolId && x.EnrollmentId == enrollmentId, ct)).Where(x => x.JoinedAt <= now && (x.LeftAt is null || x.LeftAt > now)).ToArray();
-            if (groups.Length > 1) throw SchoolErrors.Conflict("AMBIGUOUS_PROGRAMME_ASSOCIATION");
-            association = groups.SingleOrDefault();
+            if (groups.Length > 1) conflict = "AMBIGUOUS_PROGRAMME_ASSOCIATION";
+            else association = groups.SingleOrDefault();
         }
         var groupId = request.GroupId ?? association?.GroupId;
         if (groupId is Guid g)
         {
             group = await s.FindAsync<TrainingGroup>(x => x.SchoolId == request.SchoolId && x.GroupId == g, ct) ?? throw SchoolErrors.Missing();
-            if (enrollment is not null && group.CategoryCode != enrollment.CategoryCode) throw SchoolErrors.Conflict("GROUP_CATEGORY_MISMATCH");
+            if (enrollment is not null && group.CategoryCode != enrollment.CategoryCode) conflict ??= "GROUP_CATEGORY_MISMATCH";
         }
         var assigned = false;
         if (!admin && teacher && request.TeacherId is Guid teacherId && groupId is Guid assignedGroup)
@@ -53,6 +56,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         var integration = request.ActorUserId == Guid.Empty;
         var allowed = integration || admin || self || teacher && (assessor || assigned || lessonInstructor || enrollment is null && groupId is null);
         if (!allowed) throw SchoolErrors.Missing();
+        if (conflict is not null) throw SchoolErrors.Conflict(conflict);
         // Evidence-only validation is a read-only owner leaf used while School completes its own coordination.
         // New Learning commands always request ordinary admission and remain blocked by pending coordination.
         if (!integration && !request.EvidenceRevalidation && (await s.ListAsync<SchoolOperation>(x => x.SchoolId == request.SchoolId && x.CoordinationRequired && (x.Status == OperationStatus.Pending || x.Status == OperationStatus.ReconciliationPending), ct)).Count > 0) throw SchoolErrors.Dependency();
