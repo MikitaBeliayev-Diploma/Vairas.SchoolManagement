@@ -21,6 +21,25 @@ public sealed class SchedulingCoordinationTests:BusinessFixture
         }
         Assert.That(Store.Commits,Is.Zero);
     }
+    [Test]public async Task An_own_teacher_whose_membership_ended_is_named_but_a_stranger_is_denied()
+    {
+        // AC-009 / AC-010: a teacher who belonged to the school but cannot be planned now is reported, so the draft can be
+        // saved with the problem; a teacher who never belonged to it is a plain denial.
+        var ended=Member(Target,SchoolRole.Teacher);ended.EndedAt=Clock.Now.AddHours(-1);
+        Activity.Bindings[Teacher]=new("Teacher",Teacher,Target,true);
+        var result=await Coordinator.PlanningReferencesAsync(new(School,AdminUser,[],[],[Teacher]),default);
+        Assert.That((result.Allowed,result.IneligibleTeacherIds),Is.EqualTo((true,new[]{Teacher})));
+        var stranger=Guid.NewGuid();Activity.Bindings[stranger]=new("Teacher",stranger,Other,true);
+        Assert.That(Business.ThrowsBusinessAsync(async()=>await Coordinator.PlanningReferencesAsync(new(School,AdminUser,[],[],[stranger]),default)).HttpStatus(),Is.EqualTo(403));
+    }
+    [Test]public void A_group_of_another_school_is_denied_before_Learning_is_asked()
+    {
+        // AC-006: the administrator names a group that is not this school's: a plain 404, and Learning is never asked
+        // (its refusal would otherwise surface as a different outcome).
+        Client.ProgrammeRefusal="PROGRAMME_NOT_APPLICABLE";
+        var error=Business.ThrowsBusinessAsync(async()=>await Coordinator.ChangeAsync(School,Guid.NewGuid(),new("AssignGroup",Enrollment,1,GroupId:Guid.NewGuid(),ProgramVersionId:Guid.NewGuid()),Admin,default));
+        Assert.That((error.HttpStatus(),error.Code),Is.EqualTo((404,"NOT_FOUND")));
+    }
     [Test]
     public async Task Enrollment_activation_is_recoverable_and_not_effective_before_Scheduling_finalization()
     {

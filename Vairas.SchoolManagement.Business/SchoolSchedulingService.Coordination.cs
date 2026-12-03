@@ -44,6 +44,9 @@ public sealed partial class SchoolSchedulingService
         if(request.Kind=="AssignGroup")
         {
             if(request.GroupId is not Guid group || request.ProgramVersionId is not Guid programme)throw SchoolErrors.Invalid();
+            // A group of another school (or none) is denied here, before Learning is asked anything about it (AC-006).
+            await using(var local=await store.OpenAsync(school,false,ct))
+                if(await local.FindAsync<TrainingGroup>(x=>x.SchoolId==school && x.GroupId==group && x.EndedAt==null,ct) is null)throw SchoolErrors.Missing();
             await scheduling.ValidateProgrammeAsync(school,request.TargetId,group,programme,ct);
         }
         if(request.Kind=="EndEnrollment" && request.Status=="Completed")

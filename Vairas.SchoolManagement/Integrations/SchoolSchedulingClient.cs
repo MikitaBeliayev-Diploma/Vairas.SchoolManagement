@@ -10,7 +10,7 @@ public sealed class SchoolSchedulingClient(IHttpClientFactory clients,IWorkloadT
 {
     private readonly SchedulingDependencyOptions options = optionsSettings.Value;
     public bool Enabled=>options.Enabled;
-    private async Task<T> Send<T>(string origin,string route,object? body,CancellationToken ct)
+    private async Task<T> Send<T>(string origin,string route,object? body,CancellationToken ct,bool unknownIsMissing=false)
     {
         if(!Enabled || !Uri.TryCreate(origin,UriKind.Absolute,out var uri) || uri.Scheme!="https")throw SchoolErrors.Gate();
         try
@@ -19,6 +19,8 @@ public sealed class SchoolSchedulingClient(IHttpClientFactory clients,IWorkloadT
             if(body is not null)message.Content=JsonContent.Create(body,options:CoordinationWire.Json);
             using var result=await clients.CreateClient("dependencies").SendAsync(message,ct);
             if(result.StatusCode==HttpStatusCode.Conflict)throw SchoolErrors.Conflict("SCHEDULING_REJECTED");
+            // AC-006: a group or programme Learning does not know (foreign or absent) is a plain denial, not an outage.
+            if(unknownIsMissing && result.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)throw SchoolErrors.Missing();
             if(!result.IsSuccessStatusCode)throw SchoolErrors.Dependency();
             return await result.Content.ReadFromJsonAsync<T>(CoordinationWire.Json,ct)??throw SchoolErrors.Dependency();
         }
@@ -29,7 +31,7 @@ public sealed class SchoolSchedulingClient(IHttpClientFactory clients,IWorkloadT
     public async Task<IReadOnlyList<SchedulingImpact>> ImpactsAsync(Guid school,string kind,Guid target,DateTimeOffset from,CancellationToken ct)=>await Send<SchedulingImpact[]>(options.BaseUrl,$"internal/v1/schools/{school:D}/lesson-impacts?targetKind={Uri.EscapeDataString(kind)}&targetId={target:D}&from={Uri.EscapeDataString(from.ToString("O"))}",null,ct);
     public async Task ValidateProgrammeAsync(Guid school,Guid enrollment,Guid group,Guid programme,CancellationToken ct)
     {
-        var result=await Send<ProgrammeDecision>(options.LearningBaseUrl,"internal/v1/scheduling/programme-applicability",new{schoolId=school,enrollmentId=enrollment,groupId=group,programVersionId=programme},ct);
+        var result=await Send<ProgrammeDecision>(options.LearningBaseUrl,"internal/v1/scheduling/programme-applicability",new{schoolId=school,enrollmentId=enrollment,groupId=group,programVersionId=programme},ct,unknownIsMissing:true);
         if(result.SchoolId!=school || result.EnrollmentId!=enrollment || result.GroupId!=group || result.ProgramVersionId!=programme || result.ValidUntil<=DateTimeOffset.UtcNow)throw SchoolErrors.Dependency();
         if(!result.Allowed)throw SchoolErrors.Conflict("PROGRAMME_NOT_APPLICABLE");
     }

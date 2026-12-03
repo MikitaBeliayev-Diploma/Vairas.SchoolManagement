@@ -87,13 +87,20 @@ public sealed partial class SchoolSchedulingService(ISchoolStore store,IUserActi
         if(enrollments.Any(x=>!known.Contains(x)))throw SchoolErrors.Denied();
         var ownGroups=(await s.ListAsync<TrainingGroup>(x=>x.SchoolId==r.SchoolId,ct)).Select(x=>x.GroupId).ToHashSet();
         if(groups.Any(x=>!ownGroups.Contains(x)))throw SchoolErrors.Denied();
+        var ineligible=new List<Guid>();
         if(teachers.Length>0)
         {
-            var members=(await s.ListAsync<SchoolMembership>(x=>x.SchoolId==r.SchoolId && x.Role==SchoolRole.Teacher,ct)).Where(x=>Current(x,clock.GetUtcNow())).Select(x=>x.UserId).ToHashSet();
+            var memberships=await s.ListAsync<SchoolMembership>(x=>x.SchoolId==r.SchoolId && x.Role==SchoolRole.Teacher,ct);
+            var current=memberships.Where(x=>Current(x,clock.GetUtcNow())).Select(x=>x.UserId).ToHashSet();
+            var ever=memberships.Select(x=>x.UserId).ToHashSet();
             foreach(var teacher in teachers.Distinct())
-            {var binding=await activity.BindingAsync("Teacher",teacher,ct);if(!binding.Active || !members.Contains(binding.UserId))throw SchoolErrors.Denied();}
+            {
+                var binding=await activity.BindingAsync("Teacher",teacher,ct);
+                if(!ever.Contains(binding.UserId))throw SchoolErrors.Denied();
+                if(!binding.Active || !current.Contains(binding.UserId))ineligible.Add(teacher);
+            }
         }
-        return new(true,r.SchoolId,r.ActorUserId);
+        return new(true,r.SchoolId,r.ActorUserId,ineligible.Count>0?ineligible.ToArray():null);
     }
     public async Task<RuleScopeResponse> RuleScopeAsync(RuleScopeRequest r,CancellationToken ct)
     {
