@@ -22,7 +22,7 @@ using Testcontainers.PostgreSql;
 using Vairas.Authentication.Business;
 using Vairas.Authentication.Domain;
 using Vairas.Authentication.Persistance;
-using Vairas.UserManagement.Persistance.DataAccess;
+using Vairas.UserManagement.Persistence.DataAccess;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Domain;
 using Vairas.SchoolManagement.Persistance;

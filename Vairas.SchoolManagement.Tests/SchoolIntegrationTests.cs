@@ -1,6 +1,6 @@
 using System.Net;
 using Vairas.Authentication.Business;
-using Vairas.UserManagement.Persistance.DataAccess;
+using Vairas.UserManagement.Persistence.DataAccess;
 
 using System.Net.Http.Json;
 using System.Text.Json;
