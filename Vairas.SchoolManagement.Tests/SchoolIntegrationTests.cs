@@ -50,7 +50,7 @@ public sealed class SchoolIntegrationTests
             Assert.That(issued.StatusCode, Is.EqualTo(HttpStatusCode.Created), await issued.Content.ReadAsStringAsync());
             var invitation = (await issued.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("resource").GetProperty("invitationId").GetGuid();
             await IntegrationEnvironment.Sql(env.UserOwner,
-                $"UPDATE user_profile SET status='Inactive',revision=revision+1,updated_at=GREATEST(clock_timestamp(),created_at) WHERE user_id='{issuer.UserId:D}'");
+                $"UPDATE user_profile SET status='inactive',revision=revision+1,updated_at=GREATEST(clock_timestamp(),created_at) WHERE user_id='{issuer.UserId:D}'");
             using var result = await IntegrationEnvironment.Send(env.Users, HttpMethod.Post, "/api/v1/users/me/teacher-profile",
                 target.Tokens.AccessToken, new { schoolId = school, invitationId = invitation }, Guid.NewGuid());
             Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), await result.Content.ReadAsStringAsync());
@@ -466,7 +466,7 @@ public sealed class SchoolIntegrationTests
         using (var allowed = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}", user))
             Assert.That(allowed.StatusCode, Is.EqualTo(HttpStatusCode.OK), await allowed.Content.ReadAsStringAsync());
         // Fixture controls UM primary state; the School admission path remains real HTTP.
-        await IntegrationEnvironment.Sql(env.UserOwner, $"UPDATE user_profile SET status='Inactive',revision=revision+1,updated_at=GREATEST(created_at,clock_timestamp()) WHERE user_id='{user.UserId:D}'");
+        await IntegrationEnvironment.Sql(env.UserOwner, $"UPDATE user_profile SET status='inactive',revision=revision+1,updated_at=GREATEST(created_at,clock_timestamp()) WHERE user_id='{user.UserId:D}'");
         using var denied = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}", user);
         Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), await denied.Content.ReadAsStringAsync());
     }
