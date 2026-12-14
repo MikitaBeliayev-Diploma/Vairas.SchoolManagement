@@ -108,7 +108,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         var users = await Database();
         UserOwner = users.Owner;
         var userOptions = new DbContextOptionsBuilder<VairasDbContext>();
-        userOptions.UseVairasPostgres(users.Owner);
+        userOptions.UseNpgsql(users.Owner);
         await using (var db = new VairasDbContext(userOptions.Options))
             await db.Database.MigrateAsync();
         await Grant(users.Owner, "Vairas.UserManagement", "database-roles.sql", "v_user_management");
@@ -163,7 +163,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         {
             services.RemoveAll<DbContextOptions<VairasDbContext>>();
             services.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<VairasDbContext>>();
-            services.AddDbContext<VairasDbContext>(o => o.UseVairasPostgres(users.Runtime));
+            services.AddDbContext<VairasDbContext>(o => o.UseNpgsql(users.Runtime));
             services.Configure<UmDependencies>(o => { o.ClientSecret = Secret; });
             services.Configure<UmOutbox>(o => o.Enabled = false);
             services.Configure<UmJwt>(o => o.WorkloadClients["school-management"] = ["profiles.status.read", "profiles.binding.read", "profiles.names.read"]);
