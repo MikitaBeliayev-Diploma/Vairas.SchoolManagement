@@ -1,6 +1,6 @@
 using System.Net;
-using Vairas.Authentication.Business;
-using Vairas.UserManagement.Persistance.DataAccess;
+using Vairas.Authentication.Business.Interfaces;
+using Vairas.UserManagement.Persistence.DataAccess;
 
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -476,7 +476,7 @@ public sealed class SchoolIntegrationTests
         var user = await env.NewUser();
         var school = await env.SeedSchool();
         using (var scope = env.AuthFactory.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<IAuthenticationService>().RevokeAsync(new(user.Tokens.IdentityId, user.Tokens.SessionId), user.Tokens.SessionId, Guid.NewGuid(), new(Guid.NewGuid()), default);
+            await scope.ServiceProvider.GetRequiredService<IAuthenticationService>().RevokeSessionAsync(new(user.Tokens.SessionId, Guid.NewGuid()), new(user.Tokens.IdentityId, user.Tokens.SessionId), new(Guid.NewGuid()), default);
         using var result = await env.Request(HttpMethod.Get, $"/api/v1/schools/{school}", user);
         Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), await result.Content.ReadAsStringAsync());
     }

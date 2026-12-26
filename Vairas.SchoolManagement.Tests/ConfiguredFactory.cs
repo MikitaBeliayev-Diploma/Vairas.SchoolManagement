@@ -19,17 +19,19 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Npgsql;
 using NUnit.Framework;
 using Testcontainers.PostgreSql;
-using Vairas.Authentication.Business;
-using Vairas.Authentication.Domain;
-using Vairas.Authentication.Persistance;
-using Vairas.UserManagement.Persistance.DataAccess;
+using Vairas.Authentication.Business.Interfaces;
+using Vairas.Authentication.Business.Models;
+using Vairas.Authentication.Domain.Entities;
+using Vairas.Authentication.Persistence.DataAccess;
+using Vairas.UserManagement.Persistence.DataAccess;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Domain;
 using Vairas.SchoolManagement.Persistance;
 using AuthProgram = Authentication::Program;
 using UserProgram = UserManagement::Program;
-using AuthHasher = Authentication::Vairas.Authentication.Security.PasswordHasher;
-using AuthProtector = Vairas.Authentication.Business.ISecretProtector;
+using AuthHasher = Authentication::Vairas.Authentication.Security.Passwords.PasswordHasher;
+using AuthProtector = Vairas.Authentication.Business.Interfaces.ISecretProtector;
+using TokenPair = Authentication::Vairas.Authentication.Controllers.Authentication.Responses.TokenPairResponse;
 using UmDependencies = UserManagement::Vairas.UserManagement.Configuration.Options.DependencyOptions;
 using UmJwt = UserManagement::Vairas.UserManagement.Configuration.Options.JwtOptions;
 using UmOutbox = UserManagement::Vairas.UserManagement.Configuration.Options.OutboxOptions;
@@ -44,6 +46,9 @@ public sealed class ConfiguredFactory<T>(string contentRoot, Dictionary<string, 
         builder.UseEnvironment("Testing");
         builder.UseContentRoot(contentRoot);
         builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(config));
+        // A service may read its connection string before the host is built; only host settings are visible that early.
+        foreach (var (key, value) in config.Where(p => p.Key.StartsWith("ConnectionStrings:", StringComparison.Ordinal)))
+            builder.UseSetting(key, value);
         builder.ConfigureLogging(l => l.ClearProviders());
         if (services is not null)
             builder.ConfigureTestServices(services);

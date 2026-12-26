@@ -19,17 +19,19 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Npgsql;
 using NUnit.Framework;
 using Testcontainers.PostgreSql;
-using Vairas.Authentication.Business;
-using Vairas.Authentication.Domain;
-using Vairas.Authentication.Persistance;
-using Vairas.UserManagement.Persistance.DataAccess;
+using Vairas.Authentication.Business.Interfaces;
+using Vairas.Authentication.Business.Models;
+using Vairas.Authentication.Domain.Entities;
+using Vairas.Authentication.Persistence.DataAccess;
+using Vairas.UserManagement.Persistence.DataAccess;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Domain;
 using Vairas.SchoolManagement.Persistance;
 using AuthProgram = Authentication::Program;
 using UserProgram = UserManagement::Program;
-using AuthHasher = Authentication::Vairas.Authentication.Security.PasswordHasher;
-using AuthProtector = Vairas.Authentication.Business.ISecretProtector;
+using AuthHasher = Authentication::Vairas.Authentication.Security.Passwords.PasswordHasher;
+using AuthProtector = Vairas.Authentication.Business.Interfaces.ISecretProtector;
+using TokenPair = Authentication::Vairas.Authentication.Controllers.Authentication.Responses.TokenPairResponse;
 using UmDependencies = UserManagement::Vairas.UserManagement.Configuration.Options.DependencyOptions;
 using UmJwt = UserManagement::Vairas.UserManagement.Configuration.Options.JwtOptions;
 using UmOutbox = UserManagement::Vairas.UserManagement.Configuration.Options.OutboxOptions;
@@ -108,7 +110,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         var users = await Database();
         UserOwner = users.Owner;
         var userOptions = new DbContextOptionsBuilder<VairasDbContext>();
-        userOptions.UseVairasPostgres(users.Owner);
+        userOptions.UseNpgsql(users.Owner);
         await using (var db = new VairasDbContext(userOptions.Options))
             await db.Database.MigrateAsync();
         await Grant(users.Owner, "Vairas.UserManagement", "database-roles.sql", "v_user_management");
@@ -163,7 +165,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         {
             services.RemoveAll<DbContextOptions<VairasDbContext>>();
             services.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<VairasDbContext>>();
-            services.AddDbContext<VairasDbContext>(o => o.UseVairasPostgres(users.Runtime));
+            services.AddDbContext<VairasDbContext>(o => o.UseNpgsql(users.Runtime));
             services.Configure<UmDependencies>(o => { o.ClientSecret = Secret; });
             services.Configure<UmOutbox>(o => o.Enabled = false);
             services.Configure<UmJwt>(o => o.WorkloadClients["school-management"] = ["profiles.status.read", "profiles.binding.read", "profiles.names.read"]);
@@ -220,7 +222,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
             await using var db = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseNpgsql(AuthOwner).Options);
             var delivery = await (from d in db.Set<ChallengeDelivery>() join c in db.Set<AccountChallenge>() on d.ChallengeId equals c.ChallengeId where c.LoginEmail == email select d).SingleAsync();
             var mail = JsonSerializer.Deserialize<ChallengeMail>(scope.ServiceProvider.GetRequiredService<AuthProtector>().Unprotect("mail", delivery.ProtectedPayload!))!;
-            await service.CompleteAsync(new(mail.Token, null), new(Guid.NewGuid()), default);
+            await scope.ServiceProvider.GetRequiredService<IAccountChallengeService>().CompleteAsync(new(mail.Token, null), new(Guid.NewGuid()), default);
         }
         using var login = await Auth.PostAsJsonAsync("/api/v1/auth/login", new
         {
