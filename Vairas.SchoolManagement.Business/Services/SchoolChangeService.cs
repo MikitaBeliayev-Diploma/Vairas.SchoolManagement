@@ -17,6 +17,11 @@ public sealed class SchoolChangeService(
     ILearningCompletionClient? learning = null
 ) : ISchoolChangeService
 {
+    /// <summary>
+    /// A change that Scheduling has to agree to. It is recorded first and then carried through, and the same command
+    /// sent again continues the change it already recorded. The owners of the people and of the programme it names
+    /// are asked before anything is recorded, outside a transaction.
+    /// </summary>
     public async Task<SchoolChangeResponse> ChangeAsync(
         Guid school,
         Guid operation,
@@ -35,201 +40,282 @@ public sealed class SchoolChangeService(
 
         var fingerprint = SchoolRules.Fingerprint("Coordinate:" + request.Kind, request.TargetId, request, actor);
         await activity.RequireActiveAsync(actor.UserId, ct);
-        bool recorded;
-        await using (var replay = await unitOfWork.BeginTransactionAsync(school, false, ct))
-        {
-            var saved = await operationRepository.FindCoordinationAsync(operation, ct);
-            if (saved is not null && (saved.Fingerprint != fingerprint || saved.ActorUserId != actor.UserId))
-            {
-                throw new ConflictException(FailureReasons.IdempotencyKeyReused);
-            }
-
-            recorded = saved is not null;
-            // AC-006: only a current administrator (or the platform operator) learns anything about the referenced
-            // student, teacher, group or programme; everyone else gets the same 404 before any owner is asked.
-            if (!recorded && request.Kind != "AcceptInvitation" && !access.IsPlatformOperator(actor.UserId))
-            {
-                var now = await unitOfWork.NowAsync(ct);
-                if (
-                    !(await membershipRepository.ListOfUserInRoleAsync(actor.UserId, SchoolRole.Administrator, ct)).Any(
-                        x => SchoolRules.Effective(x, now)
-                    )
-                )
-                {
-                    throw new NotFoundException(FailureReasons.NotFound);
-                }
-            }
-        }
-        // The same command sent again continues the change it already recorded.
-        if (recorded)
+        if (await IsRecordedAsync(school, operation, request, fingerprint, actor, ct))
         {
             return await coordinator.ResumeAsync(school, operation, ct);
         }
 
-        Guid? targetUser = null;
-        if (request.StudentId is Guid student)
-        {
-            var binding = await activity.BindingAsync("Student", student, ct);
-            if (!binding.Active)
-            {
-                throw new ForbiddenException(FailureReasons.AccessDenied);
-            }
-
-            targetUser = binding.UserId;
-        }
-        if (request.TeacherId is Guid teacher)
-        {
-            var binding = await activity.BindingAsync("Teacher", teacher, ct);
-            if (!binding.Active)
-            {
-                throw new ForbiddenException(FailureReasons.AccessDenied);
-            }
-
-            targetUser = binding.UserId;
-        }
-        if (request.Kind == "AcceptInvitation")
-        {
-            await using var read = await unitOfWork.BeginTransactionAsync(school, false, ct);
-            var invitation = await invitationRepository.FindOfTargetAsync(request.TargetId, actor.UserId, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            var issuer = await operationRepository.FindAsync(invitation.IssuedOperationId, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            await activity.RequireActiveAsync(issuer.ActorUserId, ct);
-            if (
-                invitation.Role == SchoolRole.Student && actor.StudentId is null
-                || invitation.Role == SchoolRole.Teacher && actor.TeacherId is null
-                || invitation.Role == SchoolRole.Administrator && actor.AdministratorId is null
-            )
-            {
-                throw new UnprocessableEntityException(FailureReasons.ProfileRequired);
-            }
-
-            request = request with
-            {
-                StudentId = invitation.Role == SchoolRole.Student ? actor.StudentId : null,
-                UserId = actor.UserId,
-                Status = invitation.Role.ToString(),
-                Category = invitation.CategoryCode,
-            };
-        }
-        else
-        {
-            request = request with { UserId = targetUser };
-        }
-
+        var targetUserId = await BoundUserAsync(request, ct);
+        request =
+            request.Kind == "AcceptInvitation"
+                ? await WithInvitationAsync(school, request, actor, ct)
+                : request with
+                {
+                    UserId = targetUserId,
+                };
         if (request.Kind == "EndMembership")
         {
             request = await transitions.ResolveMembershipResourceAsync(school, request, actor, ct);
         }
 
-        if (request.Kind == "AssignGroup")
+        await RequireProgrammeOfGroupAsync(school, request, ct);
+        await RequireCompletionAsync(school, request, ct);
+        await RequireActiveGranteeAsync(school, request, actor, ct);
+        await RecordAsync(school, operation, request, fingerprint, actor, ct);
+        return await coordinator.ResumeAsync(school, operation, ct);
+    }
+
+    /// <summary>
+    /// Whether this command was recorded before. If it was not, only a current administrator or the platform operator
+    /// goes on: everyone else gets the same 404 before any owner is asked about the student, teacher, group or
+    /// programme the command names (AC-006). An invitation is accepted by its target, who needs no such role.
+    /// </summary>
+    private async Task<bool> IsRecordedAsync(
+        Guid school,
+        Guid operation,
+        SchoolChangeRequest request,
+        string fingerprint,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var recorded = await operationRepository.FindCoordinationAsync(operation, ct);
+        if (recorded is not null)
         {
-            if (request.GroupId is not Guid group || request.ProgramVersionId is not Guid programme)
+            if (recorded.Fingerprint != fingerprint || recorded.ActorUserId != actor.UserId)
             {
-                throw new BadRequestException(FailureReasons.ValidationFailed);
-            }
-            // A group of another school (or none) is denied here, before Learning is asked anything about it (AC-006).
-            await using (var local = await unitOfWork.BeginTransactionAsync(school, false, ct))
-            {
-                if (await trainingGroupRepository.FindOpenAsync(group, ct) is null)
-                {
-                    throw new NotFoundException(FailureReasons.NotFound);
-                }
+                throw new ConflictException(FailureReasons.IdempotencyKeyReused);
             }
 
-            await scheduling.ValidateProgrammeAsync(school, request.TargetId, group, programme, ct);
+            return true;
         }
-        if (request.Kind == "EndEnrollment" && request.Status == "Completed")
-        {
-            if (learning is null)
-            {
-                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-            }
 
-            await learning.RequireCurrentCompletionAsync(school, request.TargetId, ct);
-        }
-        if (request.Kind is "GrantPermission" or "RevokePermission")
+        if (request.Kind == "AcceptInvitation" || access.IsPlatformOperator(actor.UserId))
         {
-            if (!access.IsPlatformOperator(actor.UserId))
+            return false;
+        }
+
+        var now = await unitOfWork.NowAsync(ct);
+        var roles = await membershipRepository.ListOfUserInRoleAsync(actor.UserId, SchoolRole.Administrator, ct);
+        if (!roles.Any(x => SchoolRules.Effective(x, now)))
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+
+        return false;
+    }
+
+    /// <summary>The user behind the student or the teacher the command names; the teacher wins when both are named.</summary>
+    private async Task<Guid?> BoundUserAsync(SchoolChangeRequest request, CancellationToken ct)
+    {
+        Guid? userId = null;
+        if (request.StudentId is Guid studentId)
+        {
+            var binding = await activity.BindingAsync("Student", studentId, ct);
+            if (!binding.Active)
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            await using var read = await unitOfWork.BeginTransactionAsync(school, false, ct);
-            var membership =
-                request.Kind == "GrantPermission" ? await membershipRepository.FindAsync(request.TargetId, ct) : null;
-            if (membership is not null)
-            {
-                await activity.RequireActiveAsync(membership.UserId, ct);
-            }
+            userId = binding.UserId;
         }
-        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct))
+
+        if (request.TeacherId is Guid teacherId)
         {
-            var old = await operationRepository.FindCoordinationAsync(operation, ct);
-            if (old is not null)
+            var binding = await activity.BindingAsync("Teacher", teacherId, ct);
+            if (!binding.Active)
             {
-                if (old.Fingerprint != fingerprint || old.ActorUserId != actor.UserId)
-                {
-                    throw new ConflictException(FailureReasons.IdempotencyKeyReused);
-                }
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
-            else
+
+            userId = binding.UserId;
+        }
+
+        return userId;
+    }
+
+    /// <summary>
+    /// The role and the category come from the invitation and the person from the actor, whatever the request said.
+    /// Whoever issued the invitation must still be an active user, and the actor needs the profile of the role.
+    /// </summary>
+    private async Task<SchoolChangeRequest> WithInvitationAsync(
+        Guid school,
+        SchoolChangeRequest request,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var invitation = await invitationRepository.FindOfTargetAsync(request.TargetId, actor.UserId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        var issued = await operationRepository.FindAsync(invitation.IssuedOperationId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        await activity.RequireActiveAsync(issued.ActorUserId, ct);
+        if (
+            invitation.Role == SchoolRole.Student && actor.StudentId is null
+            || invitation.Role == SchoolRole.Teacher && actor.TeacherId is null
+            || invitation.Role == SchoolRole.Administrator && actor.AdministratorId is null
+        )
+        {
+            throw new UnprocessableEntityException(FailureReasons.ProfileRequired);
+        }
+
+        return request with
+        {
+            StudentId = invitation.Role == SchoolRole.Student ? actor.StudentId : null,
+            UserId = actor.UserId,
+            Status = invitation.Role.ToString(),
+            Category = invitation.CategoryCode,
+        };
+    }
+
+    /// <summary>
+    /// A learner joins a group under a programme version that Scheduling confirms for that group. A group of another
+    /// school, or none, is refused here, before Scheduling is asked anything about it (AC-006).
+    /// </summary>
+    private async Task RequireProgrammeOfGroupAsync(Guid school, SchoolChangeRequest request, CancellationToken ct)
+    {
+        if (request.Kind != "AssignGroup")
+        {
+            return;
+        }
+
+        if (request.GroupId is not Guid groupId || request.ProgramVersionId is not Guid programVersionId)
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
+
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct))
+        {
+            if (await trainingGroupRepository.FindOpenAsync(groupId, ct) is null)
             {
-                // An Idempotency-Key already used by a different School command is a client error (409), never a server failure.
-                if (await operationRepository.FindAsync(operation, ct) is not null)
-                {
-                    throw new ConflictException(FailureReasons.IdempotencyKeyReused);
-                }
-
-                var row = await schoolRepository.FindAsync(school, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                var now = await unitOfWork.NowAsync(ct);
-                if ((await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0)
-                {
-                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-                }
-
-                await validator.ValidateAsync(school, request, actor.UserId, now, ct);
-                var result = Guid.NewGuid();
-                operationRepository.Add(
-                    new SchoolCoordination
-                    {
-                        SchoolId = school,
-                        OperationId = operation,
-                        ActorUserId = actor.UserId,
-                        Fingerprint = fingerprint,
-                        CommandJson = CoordinationWire.Save(request),
-                        BeforeRevision = row.Revision,
-                        AfterRevision = row.Revision + 1,
-                        EffectiveFrom = now,
-                        ResultId = result,
-                    }
-                );
-                operationRepository.Add(
-                    new SchoolOperation
-                    {
-                        SchoolId = school,
-                        OperationId = operation,
-                        CommandName = "Coordinate:" + request.Kind,
-                        TargetKind = request.Kind,
-                        TargetId = request.TargetId,
-                        ExpectedRevision = request.ExpectedRevision > 0 ? request.ExpectedRevision : null,
-                        CoordinationRequired = true,
-                        ExpectedSchoolRevision = row.Revision,
-                        ActorUserId = actor.UserId,
-                        Channel = OperationChannel.Web,
-                        Status = OperationStatus.Pending,
-                        RequestFingerprint = fingerprint,
-                        RequestedAt = now,
-                        AuthorityBasis = access.IsPlatformOperator(actor.UserId)
-                            ? "configured platform operator"
-                            : "current School authority",
-                    }
-                );
-                await transaction.CommitAsync(ct);
+                throw new NotFoundException(FailureReasons.NotFound);
             }
         }
-        return await coordinator.ResumeAsync(school, operation, ct);
+
+        await scheduling.ValidateProgrammeAsync(school, request.TargetId, groupId, programVersionId, ct);
+    }
+
+    /// <summary>An enrollment ends as completed only while LearningTracking confirms the learner has completed it.</summary>
+    private async Task RequireCompletionAsync(Guid school, SchoolChangeRequest request, CancellationToken ct)
+    {
+        if (request.Kind != "EndEnrollment" || request.Status != "Completed")
+        {
+            return;
+        }
+
+        if (learning is null)
+        {
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        }
+
+        await learning.RequireCurrentCompletionAsync(school, request.TargetId, ct);
+    }
+
+    /// <summary>Permissions are the platform operator's to give, and only to a user who is still active.</summary>
+    private async Task RequireActiveGranteeAsync(
+        Guid school,
+        SchoolChangeRequest request,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        if (request.Kind is not ("GrantPermission" or "RevokePermission"))
+        {
+            return;
+        }
+
+        if (!access.IsPlatformOperator(actor.UserId))
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var membership =
+            request.Kind == "GrantPermission" ? await membershipRepository.FindAsync(request.TargetId, ct) : null;
+        if (membership is not null)
+        {
+            await activity.RequireActiveAsync(membership.UserId, ct);
+        }
+    }
+
+    /// <summary>
+    /// Validates the change against the school as it is under the lock and records it as pending, with the revision
+    /// the school will have once it is applied. A school carries one unfinished change at a time.
+    /// </summary>
+    private async Task RecordAsync(
+        Guid school,
+        Guid operation,
+        SchoolChangeRequest request,
+        string fingerprint,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
+        var recorded = await operationRepository.FindCoordinationAsync(operation, ct);
+        if (recorded is not null)
+        {
+            // The same command arrived twice at once and the other request recorded it first.
+            if (recorded.Fingerprint != fingerprint || recorded.ActorUserId != actor.UserId)
+            {
+                throw new ConflictException(FailureReasons.IdempotencyKeyReused);
+            }
+
+            return;
+        }
+
+        // An Idempotency-Key already used by a different School command is a client error (409), never a server failure.
+        if (await operationRepository.FindAsync(operation, ct) is not null)
+        {
+            throw new ConflictException(FailureReasons.IdempotencyKeyReused);
+        }
+
+        var row = await schoolRepository.FindAsync(school, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
+        var now = await unitOfWork.NowAsync(ct);
+        if ((await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0)
+        {
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        }
+
+        await validator.ValidateAsync(school, request, actor.UserId, now, ct);
+        operationRepository.Add(
+            new SchoolCoordination
+            {
+                SchoolId = school,
+                OperationId = operation,
+                ActorUserId = actor.UserId,
+                Fingerprint = fingerprint,
+                CommandJson = CoordinationWire.Save(request),
+                BeforeRevision = row.Revision,
+                AfterRevision = row.Revision + 1,
+                EffectiveFrom = now,
+                ResultId = Guid.NewGuid(),
+            }
+        );
+        operationRepository.Add(
+            new SchoolOperation
+            {
+                SchoolId = school,
+                OperationId = operation,
+                CommandName = "Coordinate:" + request.Kind,
+                TargetKind = request.Kind,
+                TargetId = request.TargetId,
+                ExpectedRevision = request.ExpectedRevision > 0 ? request.ExpectedRevision : null,
+                CoordinationRequired = true,
+                ExpectedSchoolRevision = row.Revision,
+                ActorUserId = actor.UserId,
+                Channel = OperationChannel.Web,
+                Status = OperationStatus.Pending,
+                RequestFingerprint = fingerprint,
+                RequestedAt = now,
+                AuthorityBasis = access.IsPlatformOperator(actor.UserId)
+                    ? "configured platform operator"
+                    : "current School authority",
+            }
+        );
+        await transaction.CommitAsync(ct);
     }
 
     public async Task<SchoolChangeResponse> OutcomeAsync(

@@ -121,7 +121,7 @@ public sealed class SchoolChangeCoordinator(
                     throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
-                await applier.ApplyAsync(row, command, ct, completionEvidence);
+                await applier.ApplyAsync(row, command, completionEvidence, ct);
                 schoolRow.Revision = row.AfterRevision;
                 schoolRow.UpdatedAt = clock.GetUtcNow();
                 row.State = "LocalApplied";

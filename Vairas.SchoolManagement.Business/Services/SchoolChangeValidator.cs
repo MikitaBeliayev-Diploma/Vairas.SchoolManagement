@@ -11,208 +11,270 @@ public sealed class SchoolChangeValidator(
     ILearningCompletionClient? learning = null
 ) : ISchoolChangeValidator
 {
+    /// <summary>
+    /// Runs inside the writing transaction that records the change, so what it reads cannot change before the change
+    /// is recorded.
+    /// </summary>
     public async Task ValidateAsync(
-        Guid school,
-        SchoolChangeRequest r,
-        Guid actor,
+        Guid schoolId,
+        SchoolChangeRequest request,
+        Guid actorUserId,
         DateTimeOffset now,
         CancellationToken ct
     )
     {
-        var roles = await membershipRepository.ListOfUserAsync(actor, ct);
+        await RequireAdministratorAsync(request, actorUserId, now, ct);
+        await (
+            request.Kind switch
+            {
+                "CreateEnrollment" => ValidateNewEnrollmentAsync(request, ct),
+                "AcceptInvitation" => ValidateAcceptanceAsync(request, actorUserId, now, ct),
+                "EndEnrollment" => ValidateEnrollmentEndAsync(request, ct),
+                "AssignGroup" or "RemoveGroup" => ValidateGroupChangeAsync(request, ct),
+                "EndMembership" => ValidateMembershipEndAsync(request, now, ct),
+                "GrantPermission" => ValidatePermissionGrantAsync(request, actorUserId, now, ct),
+                "RevokePermission" => ValidatePermissionRevocationAsync(request, actorUserId, ct),
+                "AssignTeacher" => ValidateTeacherAssignmentAsync(request, now, ct),
+                "SchoolStatus" => ValidateSchoolStatusAsync(schoolId, request, ct),
+                "BranchStatus" => ValidateBranchStatusAsync(request, ct),
+                _ => throw new BadRequestException(FailureReasons.ValidationFailed),
+            }
+        );
+    }
+
+    /// <summary>Anyone but an administrator or the platform operator learns nothing; an invitation is its target's own.</summary>
+    private async Task RequireAdministratorAsync(
+        SchoolChangeRequest request,
+        Guid actorUserId,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var roles = await membershipRepository.ListOfUserAsync(actorUserId, ct);
         if (
-            r.Kind != "AcceptInvitation"
-            && !access.IsPlatformOperator(actor)
+            request.Kind != "AcceptInvitation"
+            && !access.IsPlatformOperator(actorUserId)
             && !roles.Any(x => x.Role == SchoolRole.Administrator && SchoolRules.Effective(x, now))
         )
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
+    }
 
-        switch (r.Kind)
+    private async Task ValidateNewEnrollmentAsync(SchoolChangeRequest request, CancellationToken ct)
+    {
+        if (
+            request.StudentId is not Guid studentId
+            || request.UserId is null
+            || string.IsNullOrWhiteSpace(request.Category)
+        )
         {
-            case "CreateEnrollment":
-                if (r.StudentId is null || r.UserId is null || string.IsNullOrWhiteSpace(r.Category))
-                {
-                    throw new BadRequestException(FailureReasons.ValidationFailed);
-                }
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
 
-                if (
-                    (
-                        await enrollmentRepository.ListActiveOfStudentInCategoryAsync(r.StudentId.Value, r.Category, ct)
-                    ).Count > 0
-                )
-                {
-                    throw new ConflictException(FailureReasons.EnrollmentExists);
-                }
+        var active = await enrollmentRepository.ListActiveOfStudentInCategoryAsync(studentId, request.Category, ct);
+        if (active.Count > 0)
+        {
+            throw new ConflictException(FailureReasons.EnrollmentExists);
+        }
+    }
 
-                break;
-            case "AcceptInvitation":
-                var i = await invitationRepository.FindOfTargetAsync(r.TargetId, actor, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                SchoolRules.Match(r.ExpectedRevision, i.Revision);
-                SchoolRules.Pending(i, now);
-                var issuer = await operationRepository.FindAsync(i.IssuedOperationId, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                if (
-                    !access.IsPlatformOperator(issuer.ActorUserId)
-                    && !(
-                        await membershipRepository.ListOfUserInRoleAsync(
-                            issuer.ActorUserId,
-                            SchoolRole.Administrator,
-                            ct
-                        )
-                    ).Any(x => SchoolRules.Effective(x, now))
-                )
-                {
-                    throw new ForbiddenException(FailureReasons.AccessDenied);
-                }
+    /// <summary>The invitation is still pending and whoever issued it still has the right to invite.</summary>
+    private async Task ValidateAcceptanceAsync(
+        SchoolChangeRequest request,
+        Guid actorUserId,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var invitation = await invitationRepository.FindOfTargetAsync(request.TargetId, actorUserId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        SchoolRules.Match(request.ExpectedRevision, invitation.Revision);
+        SchoolRules.Pending(invitation, now);
+        var issued = await operationRepository.FindAsync(invitation.IssuedOperationId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        if (access.IsPlatformOperator(issued.ActorUserId))
+        {
+            return;
+        }
 
-                break;
-            case "EndEnrollment":
-            case "AssignGroup":
-            case "RemoveGroup":
-                var e = await enrollmentRepository.FindAsync(r.TargetId, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                SchoolRules.Match(r.ExpectedRevision, e.Revision);
-                if (e.Status != EnrollmentStatus.Active)
-                {
-                    throw new ConflictException(FailureReasons.RevisionConflict);
-                }
+        var issuerRoles = await membershipRepository.ListOfUserInRoleAsync(
+            issued.ActorUserId,
+            SchoolRole.Administrator,
+            ct
+        );
+        if (!issuerRoles.Any(x => SchoolRules.Effective(x, now)))
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+    }
 
-                if (r.Kind == "EndEnrollment" && r.Status == "Completed" && learning is null)
-                {
-                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-                }
+    private async Task ValidateEnrollmentEndAsync(SchoolChangeRequest request, CancellationToken ct)
+    {
+        var enrollment = await ActiveEnrollmentAsync(request, ct);
+        if (request.Status == "Completed" && learning is null)
+        {
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        }
 
-                if (
-                    r.Kind == "EndEnrollment"
-                    && r.Status is not ("Completed" or "Withdrawn" or "Transferred" or "Cancelled")
-                )
-                {
-                    throw new BadRequestException(FailureReasons.ValidationFailed);
-                }
+        if (request.Status is not ("Completed" or "Withdrawn" or "Transferred" or "Cancelled"))
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
 
-                if (r.Kind == "AssignGroup" || r.Kind == "RemoveGroup")
-                {
-                    var g = (
-                        r.GroupId is Guid groupId ? await trainingGroupRepository.FindOpenAsync(groupId, ct) : null
-                    ) ?? throw new NotFoundException(FailureReasons.NotFound);
-                    if (g.CategoryCode != e.CategoryCode)
-                    {
-                        throw new ConflictException(FailureReasons.CategoryMismatch);
-                    }
+        var groups = await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(enrollment.EnrollmentId, ct);
+        if (groups.Count > 0)
+        {
+            throw new ConflictException(FailureReasons.RemoveGroupFirst);
+        }
+    }
 
-                    var assigned = await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(
-                        e.EnrollmentId,
-                        ct
-                    );
-                    if (r.Kind == "AssignGroup" && assigned.Count > 0)
-                    {
-                        throw new ConflictException(FailureReasons.GroupReassignmentRequiresRemoval);
-                    }
+    /// <summary>An enrollment is in one group at a time and only in a group of its own category.</summary>
+    private async Task ValidateGroupChangeAsync(SchoolChangeRequest request, CancellationToken ct)
+    {
+        var enrollment = await ActiveEnrollmentAsync(request, ct);
+        var group = (request.GroupId is Guid groupId ? await trainingGroupRepository.FindOpenAsync(groupId, ct) : null)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        if (group.CategoryCode != enrollment.CategoryCode)
+        {
+            throw new ConflictException(FailureReasons.CategoryMismatch);
+        }
 
-                    if (r.Kind == "RemoveGroup" && !assigned.Any(x => x.GroupId == g.GroupId))
-                    {
-                        throw new NotFoundException(FailureReasons.NotFound);
-                    }
-                }
-                if (
-                    r.Kind == "EndEnrollment"
-                    && (await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(e.EnrollmentId, ct)).Count
-                        > 0
-                )
-                {
-                    throw new ConflictException(FailureReasons.RemoveGroupFirst);
-                }
+        var assigned = await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(enrollment.EnrollmentId, ct);
+        if (request.Kind == "AssignGroup" && assigned.Count > 0)
+        {
+            throw new ConflictException(FailureReasons.GroupReassignmentRequiresRemoval);
+        }
 
-                break;
-            case "EndMembership":
-            case "GrantPermission":
-                var m = await membershipRepository.FindAsync(r.TargetId, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                if (!SchoolRules.Effective(m, now))
-                {
-                    throw new ConflictException(FailureReasons.RevisionConflict);
-                }
+        if (request.Kind == "RemoveGroup" && !assigned.Any(x => x.GroupId == group.GroupId))
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+    }
 
-                if (r.Kind == "EndMembership")
-                {
-                    SchoolRules.Match(r.ExpectedRevision, m.Revision);
-                }
-                else if (
-                    !access.IsPlatformOperator(actor)
-                    || r.Permission is not ("SchoolRuleOwner" or "Assessor")
-                    || (
-                        r.Permission == "SchoolRuleOwner"
-                            ? m.Role != SchoolRole.Administrator
-                            : m.Role != SchoolRole.Teacher
-                    )
-                )
-                {
-                    throw new ForbiddenException(FailureReasons.AccessDenied);
-                }
-                else if (
-                    (await membershipRepository.ListOpenGrantsAsync(m.MembershipId, ct)).Any(x =>
-                        x.Permission.ToString() == r.Permission
-                    )
-                )
-                {
-                    // The database allows one grant of a permission at a time; saying so here keeps the change from
-                    // being recorded and then failing when it is applied.
-                    throw new ConflictException(FailureReasons.RelationshipConflict);
-                }
+    private async Task<StudentEnrollment> ActiveEnrollmentAsync(SchoolChangeRequest request, CancellationToken ct)
+    {
+        var enrollment = await enrollmentRepository.FindAsync(request.TargetId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        SchoolRules.Match(request.ExpectedRevision, enrollment.Revision);
+        if (enrollment.Status != EnrollmentStatus.Active)
+        {
+            throw new ConflictException(FailureReasons.RevisionConflict);
+        }
 
-                break;
-            case "RevokePermission":
-                if (!access.IsPlatformOperator(actor))
-                {
-                    throw new ForbiddenException(FailureReasons.AccessDenied);
-                }
+        return enrollment;
+    }
 
-                if (await membershipRepository.FindOpenGrantAsync(r.TargetId, ct) is null)
-                {
-                    throw new NotFoundException(FailureReasons.NotFound);
-                }
+    private async Task ValidateMembershipEndAsync(SchoolChangeRequest request, DateTimeOffset now, CancellationToken ct)
+    {
+        var membership = await CurrentMembershipAsync(request, now, ct);
+        SchoolRules.Match(request.ExpectedRevision, membership.Revision);
+    }
 
-                break;
-            case "AssignTeacher":
-                var group = await trainingGroupRepository.FindAsync(r.TargetId, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                SchoolRules.Match(r.ExpectedRevision, group.Revision);
-                if (
-                    r.UserId is not Guid teacherUser
-                    || !(await membershipRepository.ListOfUserInRoleAsync(teacherUser, SchoolRole.Teacher, ct)).Any(x =>
-                        SchoolRules.Effective(x, now)
-                    )
-                )
-                {
-                    throw new ForbiddenException(FailureReasons.AccessDenied);
-                }
+    /// <summary>
+    /// Only the platform operator grants a permission: the owner of the school rules to an administrator, the
+    /// assessor to a teacher.
+    /// </summary>
+    private async Task ValidatePermissionGrantAsync(
+        SchoolChangeRequest request,
+        Guid actorUserId,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var membership = await CurrentMembershipAsync(request, now, ct);
+        var requiredRole = request.Permission == "SchoolRuleOwner" ? SchoolRole.Administrator : SchoolRole.Teacher;
+        if (
+            !access.IsPlatformOperator(actorUserId)
+            || request.Permission is not ("SchoolRuleOwner" or "Assessor")
+            || membership.Role != requiredRole
+        )
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
 
-                break;
-            case "SchoolStatus":
-                var schoolRow = await schoolRepository.FindAsync(school, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                SchoolRules.Match(r.ExpectedRevision, schoolRow.Revision);
-                if (r.Status is not ("Active" or "Inactive"))
-                {
-                    throw new BadRequestException(FailureReasons.ValidationFailed);
-                }
+        var held = await membershipRepository.ListOpenGrantsAsync(membership.MembershipId, ct);
+        if (held.Any(x => x.Permission.ToString() == request.Permission))
+        {
+            // The database allows one grant of a permission at a time; saying so here keeps the change from
+            // being recorded and then failing when it is applied.
+            throw new ConflictException(FailureReasons.RelationshipConflict);
+        }
+    }
 
-                break;
-            case "BranchStatus":
-                var branch = await schoolRepository.FindBranchAsync(r.TargetId, ct)
-                    ?? throw new NotFoundException(FailureReasons.NotFound);
-                SchoolRules.Match(r.ExpectedRevision, branch.Revision);
-                if (r.Status is not ("Active" or "Inactive"))
-                {
-                    throw new BadRequestException(FailureReasons.ValidationFailed);
-                }
+    private async Task<SchoolMembership> CurrentMembershipAsync(
+        SchoolChangeRequest request,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var membership = await membershipRepository.FindAsync(request.TargetId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        if (!SchoolRules.Effective(membership, now))
+        {
+            throw new ConflictException(FailureReasons.RevisionConflict);
+        }
 
-                break;
-            default:
-                throw new BadRequestException(FailureReasons.ValidationFailed);
+        return membership;
+    }
+
+    private async Task ValidatePermissionRevocationAsync(
+        SchoolChangeRequest request,
+        Guid actorUserId,
+        CancellationToken ct
+    )
+    {
+        if (!access.IsPlatformOperator(actorUserId))
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        if (await membershipRepository.FindOpenGrantAsync(request.TargetId, ct) is null)
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+    }
+
+    private async Task ValidateTeacherAssignmentAsync(
+        SchoolChangeRequest request,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var group = await trainingGroupRepository.FindAsync(request.TargetId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        SchoolRules.Match(request.ExpectedRevision, group.Revision);
+        if (request.UserId is not Guid teacherUserId)
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        var teacherRoles = await membershipRepository.ListOfUserInRoleAsync(teacherUserId, SchoolRole.Teacher, ct);
+        if (!teacherRoles.Any(x => SchoolRules.Effective(x, now)))
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+    }
+
+    private async Task ValidateSchoolStatusAsync(Guid schoolId, SchoolChangeRequest request, CancellationToken ct)
+    {
+        var school = await schoolRepository.FindAsync(schoolId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        SchoolRules.Match(request.ExpectedRevision, school.Revision);
+        if (request.Status is not ("Active" or "Inactive"))
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
+    }
+
+    private async Task ValidateBranchStatusAsync(SchoolChangeRequest request, CancellationToken ct)
+    {
+        var branch = await schoolRepository.FindBranchAsync(request.TargetId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        SchoolRules.Match(request.ExpectedRevision, branch.Revision);
+        if (request.Status is not ("Active" or "Inactive"))
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 }

@@ -4,9 +4,9 @@ namespace Vairas.SchoolManagement.Business.Interfaces;
 public interface ISchoolChangeApplier
 {
     Task ApplyAsync(
-        SchoolCoordination c,
-        SchoolChangeRequest r,
-        CancellationToken ct,
-        LearningCompletionEvidence? completionEvidence = null
+        SchoolCoordination coordination,
+        SchoolChangeRequest request,
+        LearningCompletionEvidence? completionEvidence,
+        CancellationToken ct
     );
 }
