@@ -145,11 +145,7 @@ public sealed class InvitationAcceptanceService(
         now = await unitOfWork.NowAsync(ct);
         SchoolRules.Pending(invitation, now);
         CommandRules.Fresh(actor, now);
-        invitation.Status = InvitationStatus.Accepted;
-        invitation.Revision++;
-        invitation.AcceptedAt = now;
-        invitation.AcceptedOperationId = operation;
-        invitation.ResultMembershipId = membership.MembershipId;
+        invitation.Accept(membership.MembershipId, null, now, operation);
         journal.Record(
             school,
             operation,

@@ -2,9 +2,9 @@ namespace Vairas.SchoolManagement.Domain.Entities;
 
 public sealed class SchoolLearningOutbox : ISchoolRow
 {
-    public Guid Id { get; set; }
-    public Guid SchoolId { get; set; }
-    public Guid AggregateId { get; set; }
+    public required Guid Id { get; init; }
+    public required Guid SchoolId { get; init; }
+    public required Guid AggregateId { get; init; }
     public long AggregateVersion { get; set; }
     public string EventType { get; set; } = "";
     public string Payload { get; set; } = "";

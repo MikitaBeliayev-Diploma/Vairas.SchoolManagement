@@ -7,20 +7,28 @@ namespace Vairas.SchoolManagement.Domain.Entities;
 /// </summary>
 public sealed class MembershipReview : ISchoolRow
 {
-    public Guid ReviewId { get; set; }
-    public Guid SchoolId { get; set; }
+    public required Guid ReviewId { get; init; }
+    public required Guid SchoolId { get; init; }
 
     /// <summary>Membership or Enrollment.</summary>
     public string TargetKind { get; set; } = "";
-    public Guid TargetId { get; set; }
+    public required Guid TargetId { get; init; }
     public string ReasonCode { get; set; } = "";
 
     /// <summary>Student, Teacher or Administrator.</summary>
     public string SubjectRole { get; set; } = "";
-    public Guid SubjectUserId { get; set; }
-    public Guid SourceEventId { get; set; }
+    public required Guid SubjectUserId { get; init; }
+    public required Guid SourceEventId { get; init; }
     public DateTimeOffset RaisedAt { get; set; }
     public DateTimeOffset? ResolvedAt { get; set; }
     public Guid? ResolvedByUserId { get; set; }
     public string? ResolutionNote { get; set; }
+
+    /// <summary>Recorded once: who looked at the item, when, and what they decided.</summary>
+    public void Resolve(Guid userId, string note, DateTimeOffset now)
+    {
+        ResolvedAt = now;
+        ResolvedByUserId = userId;
+        ResolutionNote = note;
+    }
 }

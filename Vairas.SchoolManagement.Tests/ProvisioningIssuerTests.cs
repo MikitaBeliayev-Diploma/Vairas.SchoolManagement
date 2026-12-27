@@ -20,7 +20,21 @@ public sealed class ProvisioningIssuerTests : BusinessFixture
         Assert.That(result.Allowed, Is.True);
         Assert.That(Activity.Calls, Is.Empty);
 
-        Store.Rows.OfType<SchoolMembership>().Single().UserId = Other;
+        // The same membership, now of another person: the identifier of the user is fixed when a row is created.
+        var member = Store.Rows.OfType<SchoolMembership>().Single();
+        Store.Rows.Remove(member);
+        Store.Rows.Add(
+            new SchoolMembership
+            {
+                SchoolId = member.SchoolId,
+                MembershipId = member.MembershipId,
+                UserId = Other,
+                Role = member.Role,
+                StartedAt = member.StartedAt,
+                Revision = member.Revision,
+                LastOperationId = member.LastOperationId,
+            }
+        );
         result = await Provisioning.ProvisioningAsync(request, default);
         Assert.That(result.Allowed, Is.False);
         Assert.That(result.IssuerUserId, Is.Null);

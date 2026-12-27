@@ -207,6 +207,8 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Store.Rows.Add(
             new TeacherGroupAssignment
             {
+                AssignmentId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 GroupId = Group,
                 TeacherId = Teacher,
@@ -217,6 +219,9 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                AssociationProgramVersionId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
+                MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 GroupId = Group,
                 EnrollmentId = Enrollment,
@@ -249,6 +254,8 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Store.Rows.Add(
             new TeacherGroupAssignment
             {
+                AssignmentId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 GroupId = Group,
                 TeacherId = Teacher,
@@ -258,6 +265,9 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                AssociationProgramVersionId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
+                MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 GroupId = Group,
                 EnrollmentId = Enrollment,
@@ -306,7 +316,12 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Enroll();
         TrainingGroup();
         var member = Store.Rows.OfType<SchoolMembership>().First();
-        var branch = new Branch { SchoolId = School, BranchId = Guid.NewGuid() };
+        var branch = new Branch
+        {
+            LastOperationId = Guid.NewGuid(),
+            SchoolId = School,
+            BranchId = Guid.NewGuid(),
+        };
         Store.Rows.Add(branch);
         var id = kind switch
         {

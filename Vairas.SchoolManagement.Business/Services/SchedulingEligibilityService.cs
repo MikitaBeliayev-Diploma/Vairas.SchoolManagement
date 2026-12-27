@@ -143,7 +143,7 @@ public sealed class SchedulingEligibilityService(
 
         var active =
             current.Status == EnrollmentStatus.Active
-            && SchoolRules.Effective(new() { StartedAt = current.StartedAt, EndedAt = current.EndedAt }, now)
+            && SchoolRules.Effective(current.StartedAt, current.EndedAt, now)
             && memberships.Any(x =>
                 x.UserId == studentBinding.UserId && x.Role == SchoolRole.Student && SchoolRules.Effective(x, now)
             );

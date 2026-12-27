@@ -248,6 +248,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Store.Rows.Add(
             new TrainingGroup
             {
+                LastOperationId = Guid.NewGuid(),
                 GroupId = Group,
                 SchoolId = School,
                 CategoryCode = "B",
@@ -260,6 +261,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Store.Rows.Add(
             new GroupRosterRevision
             {
+                OperationId = Guid.NewGuid(),
                 SchoolId = School,
                 GroupId = Group,
                 MembershipRevision = 1,
@@ -332,6 +334,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Store.Rows.Add(
             new Branch
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 BranchId = branch,
                 Name = "Branch",
@@ -342,6 +345,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Store.Rows.Add(
             new StudentEnrollment
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,
                 StudentId = Student,
@@ -384,6 +388,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Store.Rows.Add(
             new Branch
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 BranchId = branch,
                 Name = "Branch",
@@ -394,6 +399,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Store.Rows.Add(
             new StudentEnrollment
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,
                 StudentId = Student,
@@ -573,6 +579,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 Store.Rows.Add(
                     new Branch
                     {
+                        LastOperationId = Guid.NewGuid(),
                         SchoolId = School,
                         BranchId = target,
                         Status = SchoolStatus.Active,
@@ -593,6 +600,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 Store.Rows.Add(
                     new TrainingGroup
                     {
+                        LastOperationId = Guid.NewGuid(),
                         SchoolId = School,
                         GroupId = Group,
                         Name = "G",
@@ -608,6 +616,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 Store.Rows.Add(
                     new StudentEnrollment
                     {
+                        LastOperationId = Guid.NewGuid(),
                         SchoolId = School,
                         EnrollmentId = Enrollment,
                         StudentId = Student,

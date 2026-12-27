@@ -41,6 +41,8 @@ public sealed class DocumentAuthorityTests : BusinessFixture
         Activity.Bindings[Teacher] = new("Teacher", Teacher, Target, true);
         var association = new StudentGroupMembership
         {
+            AssociationProgramVersionId = Guid.NewGuid(),
+            LastOperationId = Guid.NewGuid(),
             MembershipId = Guid.NewGuid(),
             SchoolId = School,
             EnrollmentId = Enrollment,
@@ -49,6 +51,7 @@ public sealed class DocumentAuthorityTests : BusinessFixture
         };
         var assignment = new TeacherGroupAssignment
         {
+            LastOperationId = Guid.NewGuid(),
             AssignmentId = Guid.NewGuid(),
             SchoolId = School,
             GroupId = Group,

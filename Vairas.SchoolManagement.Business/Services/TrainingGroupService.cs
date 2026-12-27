@@ -119,15 +119,13 @@ public sealed class TrainingGroupService(
                 throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
             }
 
-            row.Revision++;
+            row.Rename(request.Name, operation);
         }
         else
         {
             row = await AddGroupAsync(school, operation, request, ct);
         }
 
-        row.Name = request.Name;
-        row.LastOperationId = operation;
         journal.Record(
             school,
             operation,
@@ -162,10 +160,12 @@ public sealed class TrainingGroupService(
             GroupId = Guid.NewGuid(),
             SchoolId = school,
             BranchId = request.BranchId,
+            Name = request.Name,
             CategoryCode = request.CategoryCode,
             StartedAt = await unitOfWork.NowAsync(ct),
             Revision = 1,
             MembershipRevision = 1,
+            LastOperationId = operation,
         };
         trainingGroupRepository.Add(group);
         trainingGroupRepository.Add(

@@ -4,7 +4,7 @@ public sealed class SchoolLearningService(
     IUnitOfWork unitOfWork,
     ISchoolRepository schoolRepository,
     IMembershipRepository membershipRepository,
-    IMembershipReviewRepository membershipReviewRepository,
+    IIdentityHoldGuard identityHolds,
     IEnrollmentRepository enrollmentRepository,
     ITrainingGroupRepository trainingGroupRepository,
     IOperationRepository operationRepository,
@@ -255,12 +255,7 @@ public sealed class SchoolLearningService(
             throw new ConflictException(FailureReasons.PlanningResourcesIncomplete);
         }
 
-        await IdentityHolds.RequireNoneAsync(
-            membershipReviewRepository,
-            participants.Select(x => x.EnrollmentId).ToArray(),
-            true,
-            ct
-        );
+        await identityHolds.RequireNoneAsync(participants.Select(x => x.EnrollmentId).ToArray(), true, ct);
         return new(request.SchoolId, authority.Category, branch, teachers, participants, authority.ValidUntil);
     }
 }

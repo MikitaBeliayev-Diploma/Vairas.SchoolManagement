@@ -68,10 +68,16 @@ public abstract class BusinessFixture
 
     protected SchoolMembership Member(Guid user, SchoolRole role)
     {
+        return Member(user, role, Guid.NewGuid());
+    }
+
+    protected SchoolMembership Member(Guid user, SchoolRole role, Guid membershipId)
+    {
         var m = new SchoolMembership
         {
+            LastOperationId = Guid.NewGuid(),
             SchoolId = School,
-            MembershipId = Guid.NewGuid(),
+            MembershipId = membershipId,
             UserId = user,
             Role = role,
             StartedAt = Clock.Now.AddDays(-1),
@@ -85,6 +91,7 @@ public abstract class BusinessFixture
     {
         var e = new StudentEnrollment
         {
+            LastOperationId = Guid.NewGuid(),
             SchoolId = School,
             EnrollmentId = Enrollment,
             StudentId = student ?? Student,
@@ -102,6 +109,7 @@ public abstract class BusinessFixture
     {
         var g = new TrainingGroup
         {
+            LastOperationId = Guid.NewGuid(),
             SchoolId = School,
             GroupId = Group,
             Name = "Group",
@@ -113,6 +121,7 @@ public abstract class BusinessFixture
         Store.Rows.Add(
             new GroupRosterRevision
             {
+                OperationId = Guid.NewGuid(),
                 SchoolId = School,
                 GroupId = Group,
                 MembershipRevision = 1,

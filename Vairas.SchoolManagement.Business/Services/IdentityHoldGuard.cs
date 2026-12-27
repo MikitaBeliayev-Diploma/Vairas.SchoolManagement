@@ -4,15 +4,9 @@ namespace Vairas.SchoolManagement.Business.Services;
 /// AC-087: while the identity of an enrollment's learner is on hold, the enrollment is neither planned nor booked.
 /// The refusal names no person; it tells the administrator that an identity correction is required.
 /// </summary>
-internal static class IdentityHolds
+public sealed class IdentityHoldGuard(IMembershipReviewRepository membershipReviewRepository) : IIdentityHoldGuard
 {
-    /// <param name="administrator">Only an administrator is told that an identity is unresolved; anyone else is simply denied.</param>
-    public static async Task RequireNoneAsync(
-        IMembershipReviewRepository membershipReviewRepository,
-        Guid[] enrollments,
-        bool administrator,
-        CancellationToken ct
-    )
+    public async Task RequireNoneAsync(Guid[] enrollments, bool administrator, CancellationToken ct)
     {
         if (enrollments.Length == 0)
         {

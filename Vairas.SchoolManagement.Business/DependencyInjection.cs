@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<ILearningEventWriter, LearningEventWriter>();
         services.AddScoped<ISchoolAdmission, SchoolAdmission>();
         services.AddScoped<IOperationJournal, OperationJournal>();
+        services.AddScoped<IIdentityHoldGuard, IdentityHoldGuard>();
         services.AddScoped<ISchoolLearningService, SchoolLearningService>();
         services.AddScoped<ISchoolDocumentService, SchoolDocumentService>();
         services.AddScoped<IAssistantAccessService, AssistantAccessService>();

@@ -57,6 +57,9 @@ public sealed class EligibilityBusinessTests : BusinessFixture
         Store.Rows.Add(
             new SchoolOperation
             {
+                ActorUserId = Guid.NewGuid(),
+                OperationId = Guid.NewGuid(),
+                TargetId = Guid.NewGuid(),
                 SchoolId = School,
                 CoordinationRequired = true,
                 Status = OperationStatus.Pending,
@@ -149,6 +152,9 @@ public sealed class EligibilityBusinessTests : BusinessFixture
         Store.Rows.Add(
             new SchoolOperation
             {
+                ActorUserId = Guid.NewGuid(),
+                OperationId = Guid.NewGuid(),
+                TargetId = Guid.NewGuid(),
                 SchoolId = School,
                 CoordinationRequired = true,
                 Status = OperationStatus.Pending,
@@ -176,6 +182,9 @@ public sealed class EligibilityBusinessTests : BusinessFixture
                 SchoolRules.Replay(
                     new()
                     {
+                        OperationId = Guid.NewGuid(),
+                        SchoolId = Guid.NewGuid(),
+                        TargetId = Guid.NewGuid(),
                         ActorUserId = Target,
                         RequestFingerprint = "a",
                         Status = OperationStatus.Rejected,
@@ -190,6 +199,9 @@ public sealed class EligibilityBusinessTests : BusinessFixture
                 SchoolRules.Replay(
                     new()
                     {
+                        OperationId = Guid.NewGuid(),
+                        SchoolId = Guid.NewGuid(),
+                        TargetId = Guid.NewGuid(),
                         ActorUserId = Target,
                         RequestFingerprint = "a",
                         Status = OperationStatus.Pending,

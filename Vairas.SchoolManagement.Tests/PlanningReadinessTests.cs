@@ -12,6 +12,8 @@ public sealed class PlanningReadinessTests : BusinessFixture
         Store.Rows.Add(
             new StudentEnrollment
             {
+                LastOperationId = Guid.NewGuid(),
+                StudentId = Guid.NewGuid(),
                 SchoolId = Other,
                 EnrollmentId = foreign,
                 Status = EnrollmentStatus.Active,
@@ -20,6 +22,8 @@ public sealed class PlanningReadinessTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                LastOperationId = Guid.NewGuid(),
+                MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,
                 GroupId = Group,
@@ -40,6 +44,8 @@ public sealed class PlanningReadinessTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                LastOperationId = Guid.NewGuid(),
+                MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,
                 GroupId = Group,

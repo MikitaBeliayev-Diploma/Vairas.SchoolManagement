@@ -15,7 +15,8 @@ public interface IOperationJournal
         SchoolActor actor,
         DateTimeOffset now,
         long? expected,
-        long result
+        long result,
+        string? reason = null
     );
 
     Task CommitAsync(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct);

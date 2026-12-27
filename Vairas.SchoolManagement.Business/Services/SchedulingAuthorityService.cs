@@ -4,7 +4,7 @@ public sealed class SchedulingAuthorityService(
     IUnitOfWork unitOfWork,
     ISchoolRepository schoolRepository,
     IMembershipRepository membershipRepository,
-    IMembershipReviewRepository membershipReviewRepository,
+    IIdentityHoldGuard identityHolds,
     IEnrollmentRepository enrollmentRepository,
     ITrainingGroupRepository trainingGroupRepository,
     IOperationRepository operationRepository,
@@ -214,7 +214,7 @@ public sealed class SchedulingAuthorityService(
 
         if (value.Allocating)
         {
-            await IdentityHolds.RequireNoneAsync(membershipReviewRepository, [enrollmentId], admin, ct);
+            await identityHolds.RequireNoneAsync([enrollmentId], admin, ct);
         }
     }
 
@@ -316,12 +316,7 @@ public sealed class SchedulingAuthorityService(
 
         if (value.Allocating)
         {
-            await IdentityHolds.RequireNoneAsync(
-                membershipReviewRepository,
-                participants.Select(x => x.EnrollmentId).ToArray(),
-                admin,
-                ct
-            );
+            await identityHolds.RequireNoneAsync(participants.Select(x => x.EnrollmentId).ToArray(), admin, ct);
         }
     }
 

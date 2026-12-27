@@ -10,6 +10,7 @@ public sealed class LearningAuthorityTests : BusinessFixture
     {
         var assignment = new TeacherGroupAssignment
         {
+            LastOperationId = Guid.NewGuid(),
             AssignmentId = Guid.NewGuid(),
             SchoolId = School,
             GroupId = group,
@@ -34,6 +35,8 @@ public sealed class LearningAuthorityTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                AssociationProgramVersionId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
                 MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,
@@ -108,6 +111,8 @@ public sealed class LearningAuthorityTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                AssociationProgramVersionId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
                 MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,
@@ -147,6 +152,8 @@ public sealed class LearningAuthorityTests : BusinessFixture
         Store.Rows.Add(
             new StudentGroupMembership
             {
+                AssociationProgramVersionId = Guid.NewGuid(),
+                LastOperationId = Guid.NewGuid(),
                 MembershipId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = Enrollment,

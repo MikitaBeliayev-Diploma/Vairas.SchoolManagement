@@ -73,7 +73,11 @@ public static class SchoolRules
         start <= from && (end is null || end >= to);
 
     public static bool Effective(SchoolMembership row, DateTimeOffset now) =>
-        row.StartedAt <= now && (row.EndedAt is null || row.EndedAt > now);
+        Effective(row.StartedAt, row.EndedAt, now);
+
+    /// <summary>Something that started and may have ended is in effect from its start up to, not including, its end.</summary>
+    public static bool Effective(DateTimeOffset startedAt, DateTimeOffset? endedAt, DateTimeOffset now) =>
+        startedAt <= now && (endedAt is null || endedAt > now);
 
     public static void Interval(DateTimeOffset from, DateTimeOffset to)
     {

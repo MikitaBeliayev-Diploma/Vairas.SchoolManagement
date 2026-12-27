@@ -32,7 +32,8 @@ public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepositor
         SchoolActor actor,
         DateTimeOffset now,
         long? expected,
-        long result
+        long result,
+        string? reason = null
     )
     {
         var row = new SchoolOperation
@@ -51,7 +52,8 @@ public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepositor
             ExpectedRevision = expected,
             ResultingRevision = result,
             AuthorityBasis = "current school authority",
-            OutcomeCode = "COMMITTED",
+            OutcomeCode = OperationOutcomes.Committed,
+            Reason = reason,
         };
         operationRepository.Add(row);
         return row;

@@ -67,8 +67,7 @@ public sealed class MembershipReviewTests : BusinessFixture
     {
         // School issues a student's membership with the enrollment's identifier; review identity must include the target kind.
         var enrollment = Enroll();
-        var membership = Member(Target, SchoolRole.Student);
-        membership.MembershipId = enrollment.EnrollmentId;
+        var membership = Member(Target, SchoolRole.Student, enrollment.EnrollmentId);
         Activity.Profiles = new(Target, "Inactive", 2, Student, null, null);
         var message = Event(Target);
         Assert.That(

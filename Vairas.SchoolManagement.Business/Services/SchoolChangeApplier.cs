@@ -57,15 +57,16 @@ public sealed class SchoolChangeApplier(
     {
         var invitation = (await invitationRepository.FindAsync(request.TargetId, ct))!;
         var membership = await EnsureMembershipAsync(coordination, coordination.ActorUserId, invitation.Role, ct);
-        invitation.Status = InvitationStatus.Accepted;
-        invitation.Revision++;
-        invitation.AcceptedAt = coordination.EffectiveFrom;
-        invitation.AcceptedOperationId = coordination.OperationId;
-        invitation.ResultMembershipId = membership.MembershipId;
-        if (invitation.Role == SchoolRole.Student)
+        var isStudent = invitation.Role == SchoolRole.Student;
+        invitation.Accept(
+            membership.MembershipId,
+            isStudent ? coordination.ResultId : null,
+            coordination.EffectiveFrom,
+            coordination.OperationId
+        );
+        if (isStudent)
         {
             StartEnrollment(coordination, request);
-            invitation.ResultEnrollmentId = coordination.ResultId;
         }
     }
 
@@ -99,11 +100,7 @@ public sealed class SchoolChangeApplier(
                 CompletionVerifiedAt = completionEvidence?.VerifiedAt,
             }
         );
-        enrollment.Status = Enum.Parse<EnrollmentStatus>(request.Status!);
-        enrollment.EndedAt = now;
-        enrollment.StatusChangedAt = now;
-        enrollment.Revision++;
-        enrollment.LastOperationId = coordination.OperationId;
+        enrollment.End(Enum.Parse<EnrollmentStatus>(request.Status!), now, coordination.OperationId);
     }
 
     /// <summary>The permissions of the membership end with it, and so do the groups of the teacher it belonged to.</summary>
@@ -115,13 +112,10 @@ public sealed class SchoolChangeApplier(
     {
         var now = coordination.EffectiveFrom;
         var membership = (await membershipRepository.FindAsync(request.TargetId, ct))!;
-        membership.EndedAt = now;
-        membership.Revision++;
-        membership.LastOperationId = coordination.OperationId;
+        membership.End(now, coordination.OperationId);
         foreach (var grant in await membershipRepository.ListOpenGrantsAsync(membership.MembershipId, ct))
         {
-            grant.EndedAt = now;
-            grant.EndedOperationId = coordination.OperationId;
+            grant.End(now, coordination.OperationId);
         }
 
         if (request.TeacherId is not Guid teacherId)
@@ -131,9 +125,7 @@ public sealed class SchoolChangeApplier(
 
         foreach (var assignment in await trainingGroupRepository.ListOpenAssignmentsOfTeacherAsync(teacherId, ct))
         {
-            assignment.EndedAt = now;
-            assignment.Revision++;
-            assignment.LastOperationId = coordination.OperationId;
+            assignment.End(now, coordination.OperationId);
         }
     }
 
@@ -176,17 +168,12 @@ public sealed class SchoolChangeApplier(
             );
             foreach (var association in open)
             {
-                association.LeftAt = now;
-                association.Revision++;
-                association.LastOperationId = coordination.OperationId;
+                association.Leave(now, coordination.OperationId);
             }
         }
 
-        group.MembershipRevision++;
-        group.Revision++;
-        group.LastOperationId = coordination.OperationId;
-        enrollment.Revision++;
-        enrollment.LastOperationId = coordination.OperationId;
+        group.MarkRosterChanged(coordination.OperationId);
+        enrollment.MarkChanged(coordination.OperationId);
         await RecordRosterAsync(coordination, group, enrollment, added, ct);
     }
 
@@ -258,9 +245,7 @@ public sealed class SchoolChangeApplier(
         var group = (await trainingGroupRepository.FindAsync(request.TargetId, ct))!;
         foreach (var prior in await trainingGroupRepository.ListOpenAssignmentsOfGroupAsync(group.GroupId, ct))
         {
-            prior.EndedAt = now;
-            prior.Revision++;
-            prior.LastOperationId = coordination.OperationId;
+            prior.End(now, coordination.OperationId);
         }
 
         trainingGroupRepository.Add(
@@ -275,8 +260,7 @@ public sealed class SchoolChangeApplier(
                 LastOperationId = coordination.OperationId,
             }
         );
-        group.Revision++;
-        group.LastOperationId = coordination.OperationId;
+        group.MarkChanged(coordination.OperationId);
     }
 
     private async Task ChangeSchoolStatusAsync(
@@ -286,7 +270,7 @@ public sealed class SchoolChangeApplier(
     )
     {
         var school = (await schoolRepository.FindAsync(coordination.SchoolId, ct))!;
-        school.Status = Enum.Parse<SchoolStatus>(request.Status!);
+        school.ChangeStatus(Enum.Parse<SchoolStatus>(request.Status!));
     }
 
     private async Task ChangeBranchStatusAsync(
@@ -296,9 +280,7 @@ public sealed class SchoolChangeApplier(
     )
     {
         var branch = (await schoolRepository.FindBranchAsync(request.TargetId, ct))!;
-        branch.Status = Enum.Parse<SchoolStatus>(request.Status!);
-        branch.Revision++;
-        branch.LastOperationId = coordination.OperationId;
+        branch.ChangeStatus(Enum.Parse<SchoolStatus>(request.Status!), coordination.OperationId);
     }
 
     private Task GrantPermissionAsync(SchoolCoordination coordination, SchoolChangeCommand request)
@@ -324,8 +306,7 @@ public sealed class SchoolChangeApplier(
     )
     {
         var grant = (await membershipRepository.FindGrantAsync(request.TargetId, ct))!;
-        grant.EndedAt = coordination.EffectiveFrom;
-        grant.EndedOperationId = coordination.OperationId;
+        grant.End(coordination.EffectiveFrom, coordination.OperationId);
     }
 
     /// <summary>The membership the user has in that role now, or a new one that starts with the change.</summary>

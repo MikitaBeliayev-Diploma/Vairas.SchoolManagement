@@ -58,7 +58,14 @@ public sealed class BranchService(
             }
 
             SchoolRules.Match(expected!.Value, row.Revision);
-            row.Revision++;
+            row.Change(
+                request.Name,
+                request.AddressLine,
+                request.City,
+                request.PostalCode,
+                request.CountryCode,
+                operation
+            );
         }
         else
         {
@@ -66,17 +73,18 @@ public sealed class BranchService(
             {
                 BranchId = Guid.NewGuid(),
                 SchoolId = school,
+                Name = request.Name,
+                AddressLine = request.AddressLine,
+                City = request.City,
+                PostalCode = request.PostalCode,
+                CountryCode = request.CountryCode,
                 Status = SchoolStatus.Active,
                 Revision = 1,
+                LastOperationId = operation,
             };
             schoolRepository.Add(row);
         }
-        row.Name = request.Name;
-        row.AddressLine = request.AddressLine;
-        row.City = request.City;
-        row.PostalCode = request.PostalCode;
-        row.CountryCode = request.CountryCode;
-        row.LastOperationId = operation;
+
         journal.Record(
             school,
             operation,

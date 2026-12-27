@@ -213,6 +213,7 @@ public sealed class StoredFormatTests : BusinessFixture
         Store.Rows.Add(
             new StudentEnrollment
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = completed,
                 StudentId = Student,
@@ -224,6 +225,7 @@ public sealed class StoredFormatTests : BusinessFixture
         Store.Rows.Add(
             new StudentEnrollment
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 EnrollmentId = withdrawn,
                 StudentId = Student,
@@ -235,6 +237,7 @@ public sealed class StoredFormatTests : BusinessFixture
         Store.Rows.Add(
             new SchoolMembership
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = School,
                 MembershipId = membership,
                 UserId = Other,
@@ -244,6 +247,7 @@ public sealed class StoredFormatTests : BusinessFixture
         );
         var coordination = new SchoolCoordination
         {
+            ActorUserId = Guid.NewGuid(),
             OperationId = Guid.NewGuid(),
             SchoolId = School,
             AfterRevision = 7,

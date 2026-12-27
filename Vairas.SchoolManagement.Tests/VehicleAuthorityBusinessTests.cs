@@ -12,6 +12,7 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
         Store.Rows.Add(
             new Branch
             {
+                LastOperationId = Guid.NewGuid(),
                 BranchId = Branch,
                 SchoolId = School,
                 Name = "Synthetic",
@@ -81,6 +82,9 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
         Store.Rows.Add(
             new SchoolOperation
             {
+                ActorUserId = Guid.NewGuid(),
+                OperationId = Guid.NewGuid(),
+                TargetId = Guid.NewGuid(),
                 SchoolId = School,
                 CoordinationRequired = true,
                 Status = OperationStatus.Pending,

@@ -311,11 +311,8 @@ public sealed class InvitationService(
         }
 
         var now = await unitOfWork.NowAsync(ct);
-        i.Status = InvitationStatus.Revoked;
-        i.Revision++;
-        i.RevokedAt = now;
-        i.RevokedOperationId = operation;
-        var op = journal.Record(
+        i.Revoke(now, operation);
+        journal.Record(
             school,
             operation,
             "RevokeInvitation",
@@ -325,9 +322,9 @@ public sealed class InvitationService(
             actor,
             now,
             request.ExpectedRevision,
-            i.Revision
+            i.Revision,
+            request.Reason
         );
-        op.Reason = request.Reason;
         var response = i.ToDto(null, now);
         await journal.CommitAsync(transaction, actor, ct);
         return new(operation, response, false);

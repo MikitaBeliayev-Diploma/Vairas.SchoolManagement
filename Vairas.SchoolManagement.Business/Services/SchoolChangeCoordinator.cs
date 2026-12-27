@@ -133,8 +133,8 @@ public sealed class SchoolChangeCoordinator(
         var row = (await operationRepository.FindCoordinationAsync(coordination.OperationId, ct))!;
         if (row.State == CoordinationStates.Pending && row.TransitionJson.Length == 0)
         {
-            row.TransitionJson = CoordinationWire.Save(transition);
-            row.PayloadHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(row.TransitionJson)));
+            var json = CoordinationWire.Save(transition);
+            row.SaveTransition(json, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
             await transaction.CommitAsync(ct);
         }
 
@@ -177,11 +177,9 @@ public sealed class SchoolChangeCoordinator(
             return;
         }
 
-        row.State = CoordinationStates.Aborted;
+        row.Abort();
         var journalEntry = (await operationRepository.FindAsync(coordination.OperationId, ct))!;
-        journalEntry.Status = OperationStatus.Rejected;
-        journalEntry.ResolvedAt = await unitOfWork.NowAsync(ct);
-        journalEntry.OutcomeCode = "SCHEDULING_REJECTED";
+        journalEntry.Reject(OperationOutcomes.SchedulingRejected, await unitOfWork.NowAsync(ct));
         await transaction.CommitAsync(ct);
     }
 
@@ -235,13 +233,11 @@ public sealed class SchoolChangeCoordinator(
         }
 
         await applier.ApplyAsync(row, command, completionEvidence, ct);
-        school.Revision = row.AfterRevision;
-        school.UpdatedAt = clock.GetUtcNow();
-        row.State = CoordinationStates.LocalApplied;
+        school.AdvanceTo(row.AfterRevision, clock.GetUtcNow());
+        row.MarkApplied();
         await learningEvents.QueueAsync(row, command, ct);
         var journalEntry = (await operationRepository.FindAsync(coordination.OperationId, ct))!;
-        journalEntry.Status = OperationStatus.ReconciliationPending;
-        journalEntry.ResultingSchoolRevision = row.AfterRevision;
+        journalEntry.AwaitCommit(row.AfterRevision);
         await transaction.CommitAsync(ct);
     }
 
@@ -251,11 +247,9 @@ public sealed class SchoolChangeCoordinator(
         var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
         if (row.State == CoordinationStates.LocalApplied)
         {
-            row.State = CoordinationStates.Committed;
+            row.Commit();
             var journalEntry = (await operationRepository.FindAsync(operation, ct))!;
-            journalEntry.Status = OperationStatus.Committed;
-            journalEntry.ResolvedAt = await unitOfWork.NowAsync(ct);
-            journalEntry.OutcomeCode = "COMMITTED";
+            journalEntry.Commit(await unitOfWork.NowAsync(ct));
             await transaction.CommitAsync(ct);
         }
 
@@ -310,22 +304,19 @@ public sealed class SchoolChangeCoordinator(
                 ResolvedAt = now,
                 Reason = reason,
                 AuthorityBasis = "configured platform operator",
-                OutcomeCode = "ABORT_REQUESTED",
+                OutcomeCode = OperationOutcomes.AbortRequested,
             }
         );
         if (row.TransitionJson.Length == 0)
         {
-            row.State = CoordinationStates.Aborted;
-            journalEntry.Status = OperationStatus.Rejected;
-            journalEntry.ResolvedAt = await unitOfWork.NowAsync(ct);
-            journalEntry.OutcomeCode = "OPERATOR_ABORTED";
+            row.Abort();
+            journalEntry.Reject(OperationOutcomes.OperatorAborted, await unitOfWork.NowAsync(ct));
             await transaction.CommitAsync(ct);
             return row.ToDto();
         }
 
-        row.State = CoordinationStates.AbortPending;
-        journalEntry.Status = OperationStatus.ReconciliationPending;
-        journalEntry.OutcomeCode = "OPERATOR_ABORT_REQUESTED";
+        row.RequestAbort();
+        journalEntry.AwaitAbort();
         await transaction.CommitAsync(ct);
         return null;
     }
@@ -346,11 +337,9 @@ public sealed class SchoolChangeCoordinator(
         var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
         if (row.State == CoordinationStates.AbortPending)
         {
-            row.State = CoordinationStates.Aborted;
+            row.Abort();
             var journalEntry = (await operationRepository.FindAsync(operation, ct))!;
-            journalEntry.Status = OperationStatus.Rejected;
-            journalEntry.ResolvedAt = await unitOfWork.NowAsync(ct);
-            journalEntry.OutcomeCode = "OPERATOR_ABORTED";
+            journalEntry.Reject(OperationOutcomes.OperatorAborted, await unitOfWork.NowAsync(ct));
             await transaction.CommitAsync(ct);
         }
 

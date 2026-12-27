@@ -22,6 +22,7 @@ public sealed class AssistantAccessTests
         Assert.That((await service.ReadAsync(new(school, actor), default)).Allowed, Is.False);
         var member = new SchoolMembership
         {
+            LastOperationId = Guid.NewGuid(),
             SchoolId = school,
             MembershipId = Guid.NewGuid(),
             UserId = actor,
@@ -35,6 +36,7 @@ public sealed class AssistantAccessTests
         store.Rows.Add(
             new MembershipPermissionGrant
             {
+                GrantedOperationId = Guid.NewGuid(),
                 SchoolId = school,
                 MembershipId = member.MembershipId,
                 GrantId = Guid.NewGuid(),
@@ -50,6 +52,7 @@ public sealed class AssistantAccessTests
         store.Rows.Add(
             new SchoolMembership
             {
+                LastOperationId = Guid.NewGuid(),
                 SchoolId = school,
                 MembershipId = Guid.NewGuid(),
                 UserId = actor,

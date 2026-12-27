@@ -25,6 +25,7 @@ public sealed class InvitationPaginationTests : BusinessFixture
             {
                 var invitation = new SchoolInvitation
                 {
+                    IssuedOperationId = Guid.NewGuid(),
                     SchoolId = sid,
                     InvitationId = id,
                     TargetUserId = Target,
@@ -39,6 +40,7 @@ public sealed class InvitationPaginationTests : BusinessFixture
                 Store.Rows.Add(
                     new SchoolInvitation
                     {
+                        IssuedOperationId = Guid.NewGuid(),
                         SchoolId = sid,
                         InvitationId = Guid.NewGuid(),
                         TargetUserId = Other,
@@ -81,6 +83,7 @@ public sealed class InvitationPaginationTests : BusinessFixture
             Store.Rows.Add(
                 new SchoolInvitation
                 {
+                    IssuedOperationId = Guid.NewGuid(),
                     SchoolId = School,
                     InvitationId = Guid.NewGuid(),
                     TargetUserId = Target,

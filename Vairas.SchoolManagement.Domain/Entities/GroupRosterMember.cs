@@ -2,12 +2,12 @@ namespace Vairas.SchoolManagement.Domain.Entities;
 
 public sealed class GroupRosterMember : ISchoolRow
 {
-    public Guid GroupId { get; set; }
-    public Guid SchoolId { get; set; }
+    public required Guid GroupId { get; init; }
+    public required Guid SchoolId { get; init; }
     public long MembershipRevision { get; set; }
-    public Guid MembershipId { get; set; }
-    public Guid EnrollmentId { get; set; }
-    public Guid StudentId { get; set; }
+    public required Guid MembershipId { get; init; }
+    public required Guid EnrollmentId { get; init; }
+    public required Guid StudentId { get; init; }
     public long EnrollmentRevision { get; set; }
     public EnrollmentStatus EnrollmentStatus { get; set; }
     public string CategoryCode { get; set; } = "";

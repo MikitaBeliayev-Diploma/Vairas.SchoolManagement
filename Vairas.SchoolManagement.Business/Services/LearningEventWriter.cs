@@ -70,34 +70,30 @@ public sealed class LearningEventWriter(
     )
     {
         var school = coordination.SchoolId;
-        var id = request.Kind == SchoolChangeKinds.EndEnrollment ? request.TargetId : coordination.ResultId;
-        var enrollment =
-            request.Kind == SchoolChangeKinds.EndEnrollment
-                ? await enrollmentRepository.FindAsync(id, ct)
-                    ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
-                : new StudentEnrollment
-                {
-                    EnrollmentId = id,
-                    SchoolId = school,
-                    StudentId = request.StudentId!.Value,
-                    CategoryCode = request.Category!,
-                    Revision = 1,
-                    Status = EnrollmentStatus.Active,
-                };
+        if (request.Kind != SchoolChangeKinds.EndEnrollment)
+        {
+            QueueEnrollmentStarted(
+                coordination,
+                coordination.ResultId,
+                request.StudentId!.Value,
+                request.Category!,
+                1,
+                now
+            );
+            return;
+        }
+
+        var id = request.TargetId;
+        var enrollment = await enrollmentRepository.FindAsync(id, ct)
+            ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         if (enrollment.Status == EnrollmentStatus.Active)
         {
-            Queue(
+            QueueEnrollmentStarted(
                 coordination,
-                LearningEventTypes.StudentEnrollmentStarted,
                 id,
+                enrollment.StudentId,
+                enrollment.CategoryCode,
                 enrollment.Revision,
-                new StudentEnrollmentStartedEvent(
-                    school,
-                    id,
-                    enrollment.StudentId,
-                    enrollment.CategoryCode,
-                    coordination.EffectiveFrom
-                ),
                 now
             );
             return;
@@ -122,6 +118,31 @@ public sealed class LearningEventWriter(
             id,
             enrollment.Revision,
             new StudentEnrollmentEndedEvent(school, id, enrollment.Status.ToString(), coordination.EffectiveFrom),
+            now
+        );
+    }
+
+    private void QueueEnrollmentStarted(
+        SchoolCoordination coordination,
+        Guid enrollmentId,
+        Guid studentId,
+        string categoryCode,
+        long revision,
+        DateTimeOffset now
+    )
+    {
+        Queue(
+            coordination,
+            LearningEventTypes.StudentEnrollmentStarted,
+            enrollmentId,
+            revision,
+            new StudentEnrollmentStartedEvent(
+                coordination.SchoolId,
+                enrollmentId,
+                studentId,
+                categoryCode,
+                coordination.EffectiveFrom
+            ),
             now
         );
     }

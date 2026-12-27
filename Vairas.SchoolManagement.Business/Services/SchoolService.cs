@@ -81,9 +81,7 @@ public sealed class SchoolService(
         }
 
         SchoolRules.Match(request.ExpectedRevision, row.Revision);
-        row.Name = name;
-        row.Revision++;
-        row.UpdatedAt = await unitOfWork.NowAsync(ct);
+        row.Rename(name, await unitOfWork.NowAsync(ct));
         journal.Record(
             school,
             operation,

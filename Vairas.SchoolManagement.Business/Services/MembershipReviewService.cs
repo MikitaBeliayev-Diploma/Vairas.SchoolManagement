@@ -48,9 +48,7 @@ public sealed class MembershipReviewService(
                 : throw new ConflictException(FailureReasons.ReviewAlreadyResolved);
         }
 
-        row.ResolvedAt = await unitOfWork.NowAsync(ct);
-        row.ResolvedByUserId = actor.UserId;
-        row.ResolutionNote = note;
+        row.Resolve(actor.UserId, note, await unitOfWork.NowAsync(ct));
         await transaction.CommitAsync(ct);
         return ToDto(row);
     }
