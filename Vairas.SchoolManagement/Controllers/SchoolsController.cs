@@ -240,7 +240,7 @@ public sealed class SchoolsController(
     {
         if (request.Status is not ("Completed" or "Withdrawn" or "Transferred" or "Cancelled"))
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         SchoolRules.Revision(request.ExpectedRevision);
@@ -314,7 +314,7 @@ public sealed class SchoolsController(
     {
         if (request.Status is not ("Active" or "Inactive"))
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         SchoolRules.Revision(request.ExpectedRevision);
@@ -342,7 +342,7 @@ public sealed class SchoolsController(
     {
         if (request.Status is not ("Active" or "Inactive"))
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         SchoolRules.Revision(request.ExpectedRevision);

@@ -33,7 +33,7 @@ public sealed class SchoolActorFactory(
             || session == Guid.Empty
         )
         {
-            throw new UnauthorizedException("INVALID_IDENTITY", "A valid user token with a session is required.");
+            throw new UnauthorizedException(FailureReasons.UserSessionTokenRequired);
         }
 
         var started = clock.GetUtcNow();
@@ -46,18 +46,18 @@ public sealed class SchoolActorFactory(
         );
         if (binding.IdentityId != identity || binding.SessionId != session || binding.ValidUntil <= clock.GetUtcNow())
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         if (!binding.Active)
         {
-            throw new UnauthorizedException("SESSION_INVALID", "The session is not active.");
+            throw new UnauthorizedException(FailureReasons.SessionNotActive);
         }
 
         var raw = http.Request.Headers.Authorization.ToString();
         if (!raw.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            throw new UnauthorizedException("INVALID_IDENTITY", "A bearer token is required.");
+            throw new UnauthorizedException(FailureReasons.BearerTokenRequired);
         }
 
         var profile = Vairas.Delegation.ReadPreviewDelegation.Marked(user)
@@ -77,7 +77,7 @@ public sealed class SchoolActorFactory(
             );
         if (profile.UserId == Guid.Empty || profile.Status != "Active")
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var until = binding.ValidUntil < started.AddSeconds(30) ? binding.ValidUntil : started.AddSeconds(30);

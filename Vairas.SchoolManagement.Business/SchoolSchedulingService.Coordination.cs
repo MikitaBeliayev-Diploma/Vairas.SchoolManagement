@@ -28,7 +28,7 @@ public sealed partial class SchoolSchedulingService
         SchoolRules.Fresh(actor, clock.GetUtcNow());
         if (!scheduling.Enabled)
         {
-            throw SchoolErrors.Gate();
+            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
         }
 
         var fingerprint = SchoolRules.Fingerprint("Coordinate:" + request.Kind, request.TargetId, request, actor);
@@ -43,7 +43,7 @@ public sealed partial class SchoolSchedulingService
             {
                 if (saved.Fingerprint != fingerprint || saved.ActorUserId != actor.UserId)
                 {
-                    throw SchoolErrors.Conflict("IDEMPOTENCY_KEY_REUSED");
+                    throw new ConflictException(FailureReasons.IdempotencyKeyReused);
                 }
 
                 return await ResumeAsync(school, operation, ct);
@@ -62,7 +62,7 @@ public sealed partial class SchoolSchedulingService
                     ).Any(x => Current(x, now))
                 )
                 {
-                    throw SchoolErrors.Missing();
+                    throw new NotFoundException(FailureReasons.NotFound);
                 }
             }
         }
@@ -72,7 +72,7 @@ public sealed partial class SchoolSchedulingService
             var binding = await activity.BindingAsync("Student", student, ct);
             if (!binding.Active)
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             targetUser = binding.UserId;
@@ -82,7 +82,7 @@ public sealed partial class SchoolSchedulingService
             var binding = await activity.BindingAsync("Teacher", teacher, ct);
             if (!binding.Active)
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             targetUser = binding.UserId;
@@ -93,11 +93,11 @@ public sealed partial class SchoolSchedulingService
             var invitation = await read.FindAsync<SchoolInvitation>(
                 x => x.SchoolId == school && x.InvitationId == request.TargetId && x.TargetUserId == actor.UserId,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             var issuer = await read.FindAsync<SchoolOperation>(
                 x => x.SchoolId == school && x.OperationId == invitation.IssuedOperationId,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             await activity.RequireActiveAsync(issuer.ActorUserId, ct);
             if (
                 invitation.Role == SchoolRole.Student && actor.StudentId is null
@@ -105,7 +105,7 @@ public sealed partial class SchoolSchedulingService
                 || invitation.Role == SchoolRole.Administrator && actor.AdministratorId is null
             )
             {
-                throw new UnprocessableEntityException("PROFILE_REQUIRED", "Ensure the required role profile first.");
+                throw new UnprocessableEntityException(FailureReasons.ProfileRequired);
             }
 
             request = request with
@@ -130,7 +130,7 @@ public sealed partial class SchoolSchedulingService
         {
             if (request.GroupId is not Guid group || request.ProgramVersionId is not Guid programme)
             {
-                throw SchoolErrors.Invalid();
+                throw new BadRequestException(FailureReasons.ValidationFailed);
             }
             // A group of another school (or none) is denied here, before Learning is asked anything about it (AC-006).
             await using (var local = await store.OpenAsync(school, false, ct))
@@ -143,7 +143,7 @@ public sealed partial class SchoolSchedulingService
                     is null
                 )
                 {
-                    throw SchoolErrors.Missing();
+                    throw new NotFoundException(FailureReasons.NotFound);
                 }
             }
 
@@ -153,7 +153,7 @@ public sealed partial class SchoolSchedulingService
         {
             if (learning is null)
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             await learning.RequireCurrentCompletionAsync(school, request.TargetId, ct);
@@ -162,7 +162,7 @@ public sealed partial class SchoolSchedulingService
         {
             if (!Operator(actor.UserId))
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             await using var read = await store.OpenAsync(school, false, ct);
@@ -188,7 +188,7 @@ public sealed partial class SchoolSchedulingService
             {
                 if (old.Fingerprint != fingerprint || old.ActorUserId != actor.UserId)
                 {
-                    throw SchoolErrors.Conflict("IDEMPOTENCY_KEY_REUSED");
+                    throw new ConflictException(FailureReasons.IdempotencyKeyReused);
                 }
             }
             else
@@ -199,10 +199,11 @@ public sealed partial class SchoolSchedulingService
                     is not null
                 )
                 {
-                    throw SchoolErrors.Conflict("IDEMPOTENCY_KEY_REUSED");
+                    throw new ConflictException(FailureReasons.IdempotencyKeyReused);
                 }
 
-                var row = await s.FindAsync<School>(x => x.SchoolId == school, ct) ?? throw SchoolErrors.Missing();
+                var row = await s.FindAsync<School>(x => x.SchoolId == school, ct)
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 var now = await s.NowAsync(ct);
                 if (
                     (
@@ -219,7 +220,7 @@ public sealed partial class SchoolSchedulingService
                     ).Count > 0
                 )
                 {
-                    throw SchoolErrors.Dependency();
+                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
                 await ValidateChange(s, school, request, actor.UserId, now, ct);
@@ -281,7 +282,7 @@ public sealed partial class SchoolSchedulingService
             && !roles.Any(x => x.Role == SchoolRole.Administrator && Current(x, now))
         )
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         switch (r.Kind)
@@ -289,7 +290,7 @@ public sealed partial class SchoolSchedulingService
             case "CreateEnrollment":
                 if (r.StudentId is null || r.UserId is null || string.IsNullOrWhiteSpace(r.Category))
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 if (
@@ -305,7 +306,7 @@ public sealed partial class SchoolSchedulingService
                     ).Count > 0
                 )
                 {
-                    throw SchoolErrors.Conflict("ENROLLMENT_EXISTS");
+                    throw new ConflictException(FailureReasons.EnrollmentExists);
                 }
 
                 break;
@@ -313,13 +314,13 @@ public sealed partial class SchoolSchedulingService
                 var i = await s.FindAsync<SchoolInvitation>(
                     x => x.SchoolId == school && x.InvitationId == r.TargetId && x.TargetUserId == actor,
                     ct
-                ) ?? throw SchoolErrors.Missing();
+                ) ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, i.Revision);
                 SchoolRules.Pending(i, now);
                 var issuer = await s.FindAsync<SchoolOperation>(
                     x => x.SchoolId == school && x.OperationId == i.IssuedOperationId,
                     ct
-                ) ?? throw SchoolErrors.Missing();
+                ) ?? throw new NotFoundException(FailureReasons.NotFound);
                 if (
                     !Operator(issuer.ActorUserId)
                     && !(
@@ -333,7 +334,7 @@ public sealed partial class SchoolSchedulingService
                     ).Any(x => Current(x, now))
                 )
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 break;
@@ -343,16 +344,16 @@ public sealed partial class SchoolSchedulingService
                 var e = await s.FindAsync<StudentEnrollment>(
                     x => x.SchoolId == school && x.EnrollmentId == r.TargetId,
                     ct
-                ) ?? throw SchoolErrors.Missing();
+                ) ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, e.Revision);
                 if (e.Status != EnrollmentStatus.Active)
                 {
-                    throw SchoolErrors.Conflict();
+                    throw new ConflictException(FailureReasons.RevisionConflict);
                 }
 
                 if (r.Kind == "EndEnrollment" && r.Status == "Completed" && learning is null)
                 {
-                    throw SchoolErrors.Dependency();
+                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
                 if (
@@ -360,7 +361,7 @@ public sealed partial class SchoolSchedulingService
                     && r.Status is not ("Completed" or "Withdrawn" or "Transferred" or "Cancelled")
                 )
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 if (r.Kind == "AssignGroup" || r.Kind == "RemoveGroup")
@@ -368,10 +369,10 @@ public sealed partial class SchoolSchedulingService
                     var g = await s.FindAsync<TrainingGroup>(
                         x => x.SchoolId == school && x.GroupId == r.GroupId && x.EndedAt == null,
                         ct
-                    ) ?? throw SchoolErrors.Missing();
+                    ) ?? throw new NotFoundException(FailureReasons.NotFound);
                     if (g.CategoryCode != e.CategoryCode)
                     {
-                        throw SchoolErrors.Conflict("CATEGORY_MISMATCH");
+                        throw new ConflictException(FailureReasons.CategoryMismatch);
                     }
 
                     var assigned = await s.ListAsync<StudentGroupMembership>(
@@ -380,12 +381,12 @@ public sealed partial class SchoolSchedulingService
                     );
                     if (r.Kind == "AssignGroup" && assigned.Count > 0)
                     {
-                        throw SchoolErrors.Conflict("GROUP_REASSIGNMENT_REQUIRES_REMOVAL");
+                        throw new ConflictException(FailureReasons.GroupReassignmentRequiresRemoval);
                     }
 
                     if (r.Kind == "RemoveGroup" && !assigned.Any(x => x.GroupId == g.GroupId))
                     {
-                        throw SchoolErrors.Missing();
+                        throw new NotFoundException(FailureReasons.NotFound);
                     }
                 }
                 if (
@@ -398,7 +399,7 @@ public sealed partial class SchoolSchedulingService
                     ).Count > 0
                 )
                 {
-                    throw SchoolErrors.Conflict("REMOVE_GROUP_FIRST");
+                    throw new ConflictException(FailureReasons.RemoveGroupFirst);
                 }
 
                 break;
@@ -407,10 +408,10 @@ public sealed partial class SchoolSchedulingService
                 var m = await s.FindAsync<SchoolMembership>(
                     x => x.SchoolId == school && x.MembershipId == r.TargetId,
                     ct
-                ) ?? throw SchoolErrors.Missing();
+                ) ?? throw new NotFoundException(FailureReasons.NotFound);
                 if (!Current(m, now))
                 {
-                    throw SchoolErrors.Conflict();
+                    throw new ConflictException(FailureReasons.RevisionConflict);
                 }
 
                 if (r.Kind == "EndMembership")
@@ -427,14 +428,14 @@ public sealed partial class SchoolSchedulingService
                     )
                 )
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 break;
             case "RevokePermission":
                 if (!Operator(actor))
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 if (
@@ -445,13 +446,13 @@ public sealed partial class SchoolSchedulingService
                     is null
                 )
                 {
-                    throw SchoolErrors.Missing();
+                    throw new NotFoundException(FailureReasons.NotFound);
                 }
 
                 break;
             case "AssignTeacher":
                 var group = await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == r.TargetId, ct)
-                    ?? throw SchoolErrors.Missing();
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, group.Revision);
                 if (
                     r.UserId is null
@@ -463,32 +464,32 @@ public sealed partial class SchoolSchedulingService
                     ).Any(x => Current(x, now))
                 )
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 break;
             case "SchoolStatus":
                 var schoolRow = await s.FindAsync<School>(x => x.SchoolId == school, ct)
-                    ?? throw SchoolErrors.Missing();
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, schoolRow.Revision);
                 if (r.Status is not ("Active" or "Inactive"))
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 break;
             case "BranchStatus":
                 var branch = await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == r.TargetId, ct)
-                    ?? throw SchoolErrors.Missing();
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, branch.Revision);
                 if (r.Status is not ("Active" or "Inactive"))
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 break;
             default:
-                throw SchoolErrors.Invalid();
+                throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 
@@ -496,14 +497,14 @@ public sealed partial class SchoolSchedulingService
     {
         if (!scheduling.Enabled)
         {
-            throw SchoolErrors.Gate();
+            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
         }
 
         SchoolCoordination initial;
         await using (var s = await store.OpenAsync(school, false, ct))
         {
             initial = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-                ?? throw SchoolErrors.Missing();
+                ?? throw new NotFoundException(FailureReasons.NotFound);
         }
 
         if (initial.State is "Committed" or "Aborted")
@@ -557,7 +558,7 @@ public sealed partial class SchoolSchedulingService
                     || prepared.Status is not ("Prepared" or "Committed")
                 )
                 {
-                    throw SchoolErrors.Dependency();
+                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
             }
             catch (ConflictException)
@@ -591,7 +592,7 @@ public sealed partial class SchoolSchedulingService
             {
                 if (learning is null)
                 {
-                    throw SchoolErrors.Dependency();
+                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
                 completionEvidence = await learning.RequireCurrentCompletionAsync(school, command.TargetId, ct);
@@ -605,12 +606,12 @@ public sealed partial class SchoolSchedulingService
                 var schoolRow = (await s.FindAsync<School>(x => x.SchoolId == school, ct))!;
                 if (schoolRow.Revision != row.BeforeRevision)
                 {
-                    throw SchoolErrors.Conflict();
+                    throw new ConflictException(FailureReasons.RevisionConflict);
                 }
 
                 if (completionEvidence is not null && completionEvidence.ValidUntil <= clock.GetUtcNow())
                 {
-                    throw SchoolErrors.Dependency();
+                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
                 await ApplyChange(s, row, command, ct, completionEvidence);
@@ -656,7 +657,7 @@ public sealed partial class SchoolSchedulingService
             || finished.Revision != initial.AfterRevision
         )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         await using (var s = await store.OpenAsync(school, true, ct))
@@ -904,7 +905,7 @@ public sealed partial class SchoolSchedulingService
                 )!;
                 if (r.Status == "Completed" && completionEvidence is null)
                 {
-                    throw SchoolErrors.Dependency();
+                    throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
                 s.Add(
@@ -1143,13 +1144,13 @@ public sealed partial class SchoolSchedulingService
                 && !roles.Any(x => x.Role == SchoolRole.Administrator && Current(x, clock.GetUtcNow()))
             )
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             member = await read.FindAsync<SchoolMembership>(
                 x => x.SchoolId == school && x.MembershipId == request.TargetId,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             candidates =
                 member.Role == SchoolRole.Student
                     ? (await read.ListAsync<StudentEnrollment>(x => x.SchoolId == school, ct))
@@ -1206,10 +1207,10 @@ public sealed partial class SchoolSchedulingService
         SchoolRules.Fresh(actor, clock.GetUtcNow());
         await using var s = await store.OpenAsync(school, false, ct);
         var row = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (row.ActorUserId != actor.UserId && !Operator(actor.UserId))
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         return Response(row);
@@ -1219,7 +1220,7 @@ public sealed partial class SchoolSchedulingService
     {
         await using var s = await store.OpenAsync(school, false, ct);
         var row = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         return new(
             school,
             operation,
@@ -1243,17 +1244,17 @@ public sealed partial class SchoolSchedulingService
         SchoolRules.Text(reason, 500);
         if (!Operator(actor.UserId))
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         await activity.RequireActiveAsync(actor.UserId, ct);
         await using (var s = await store.OpenAsync(school, true, ct))
         {
             var row = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-                ?? throw SchoolErrors.Missing();
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (row.State is "LocalApplied" or "Committed")
             {
-                throw SchoolErrors.Conflict("LOCAL_COMMIT_CANNOT_ABORT");
+                throw new ConflictException(FailureReasons.LocalCommitCannotAbort);
             }
 
             if (row.State == "Aborted")
@@ -1314,7 +1315,7 @@ public sealed partial class SchoolSchedulingService
         var result = await scheduling.FinishAsync(school, operation, "abort", ct);
         if (result.SchoolId != school || result.OperationId != operation || result.Status != "Aborted")
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         await using var s = await store.OpenAsync(school, true, ct);

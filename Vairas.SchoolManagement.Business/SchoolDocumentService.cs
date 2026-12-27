@@ -16,7 +16,7 @@ public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity acti
         var school = await s.FindAsync<School>(
             x => x.SchoolId == request.SchoolId && x.Status == SchoolStatus.Active,
             ct
-        ) ?? throw SchoolErrors.Missing();
+        ) ?? throw new NotFoundException(FailureReasons.NotFound);
         var roles = (
             await s.ListAsync<SchoolMembership>(
                 x => x.SchoolId == request.SchoolId && x.UserId == request.ActorUserId,
@@ -34,7 +34,7 @@ public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity acti
             enrollment = await s.FindAsync<StudentEnrollment>(
                 x => x.SchoolId == request.SchoolId && x.EnrollmentId == id,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             if (!admin && roles.Any(x => x.Role == SchoolRole.Student))
             {
                 var binding = await activity.BindingAsync("Student", enrollment.StudentId, ct);
@@ -66,12 +66,12 @@ public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity acti
         // A scope-only request authorizes no enrollment or file; DM must make the exact enrollment check after resolving its local resource.
         if (!admin && !self && !assigned && !(request.EnrollmentId is null && roles.Length > 0))
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         if (clock.GetUtcNow() >= began.AddSeconds(30))
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         return new(

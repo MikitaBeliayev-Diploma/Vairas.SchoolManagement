@@ -10,7 +10,7 @@ public static class SchoolRules
     {
         if (id == Guid.Empty)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 
@@ -18,13 +18,13 @@ public static class SchoolRules
     {
         if (revision is null or <= 0)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 
     public static string Text(string? text, int max) =>
         text is null || string.IsNullOrWhiteSpace(text) || text.Trim().Length > max
-            ? throw SchoolErrors.Invalid()
+            ? throw new BadRequestException(FailureReasons.ValidationFailed)
             : text.Trim();
 
     public static string? Optional(string? text, int max) => text is null ? null : Text(text, max);
@@ -72,7 +72,7 @@ public static class SchoolRules
 
         if (fields.Count > 0)
         {
-            throw new InvalidFieldsException(fields);
+            throw new BadRequestException(FailureReasons.ValidationFailed, fields);
         }
     }
 
@@ -81,7 +81,7 @@ public static class SchoolRules
         Id(actor.UserId);
         if (actor.ValidUntil <= now)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
     }
 
@@ -95,7 +95,7 @@ public static class SchoolRules
     {
         if (from >= to || from.Year < 1900 || to.Year > 9998)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 
@@ -120,17 +120,17 @@ public static class SchoolRules
     {
         if (operation.ActorUserId != actor || operation.RequestFingerprint != fingerprint)
         {
-            throw SchoolErrors.Conflict("OPERATION_KEY_REUSE");
+            throw new ConflictException(FailureReasons.OperationKeyReuse);
         }
 
         if (operation.Status == OperationStatus.Rejected)
         {
-            throw SchoolErrors.Conflict(operation.OutcomeCode ?? "BUSINESS_RULE_REJECTED");
+            throw new ConflictException(FailureReasons.RecordedRejection(operation.OutcomeCode));
         }
 
         if (operation.Status != OperationStatus.Committed)
         {
-            throw new ServiceUnavailableException("OUTCOME_UNKNOWN", "The operation has not been finalized.");
+            throw new ServiceUnavailableException(FailureReasons.OutcomeUnknown);
         }
     }
 
@@ -138,7 +138,7 @@ public static class SchoolRules
     {
         if (expected != actual)
         {
-            throw SchoolErrors.Conflict();
+            throw new ConflictException(FailureReasons.RevisionConflict);
         }
     }
 
@@ -147,7 +147,7 @@ public static class SchoolRules
         Id(request.TargetUserId);
         if (!Enum.IsDefined(request.Role))
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         if (request.Role == SchoolRole.Student)
@@ -156,7 +156,7 @@ public static class SchoolRules
         }
         else if (request.CategoryCode is not null)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 
@@ -164,12 +164,12 @@ public static class SchoolRules
     {
         if (invitation.Status != InvitationStatus.Pending)
         {
-            throw SchoolErrors.Conflict("INVITATION_TERMINAL");
+            throw new ConflictException(FailureReasons.InvitationTerminal);
         }
 
         if (invitation.ExpiresAt <= now)
         {
-            throw new GoneException("INVITATION_EXPIRED", "The invitation has expired.");
+            throw new GoneException(FailureReasons.InvitationExpired);
         }
     }
 

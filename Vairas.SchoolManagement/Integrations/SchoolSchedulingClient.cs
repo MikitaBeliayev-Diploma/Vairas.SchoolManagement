@@ -26,7 +26,7 @@ public sealed class SchoolSchedulingClient(
     {
         if (!Enabled || !Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme != "https")
         {
-            throw SchoolErrors.Gate();
+            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
         }
 
         try
@@ -44,28 +44,28 @@ public sealed class SchoolSchedulingClient(
             using var result = await clients.CreateClient("dependencies").SendAsync(message, ct);
             if (result.StatusCode == HttpStatusCode.Conflict)
             {
-                throw SchoolErrors.Conflict("SCHEDULING_REJECTED");
+                throw new ConflictException(FailureReasons.SchedulingRejected);
             }
             // AC-006: a group or programme Learning does not know (foreign or absent) is a plain denial, not an outage.
             if (unknownIsMissing && result.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             if (!result.IsSuccessStatusCode)
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             return await result.Content.ReadFromJsonAsync<T>(CoordinationWire.Json, ct)
-                ?? throw SchoolErrors.Dependency();
+                ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
         catch (Exception e)
             when (e is HttpRequestException or System.Text.Json.JsonException
                 || e is OperationCanceledException && !ct.IsCancellationRequested
             )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
     }
 
@@ -128,12 +128,12 @@ public sealed class SchoolSchedulingClient(
             || result.ValidUntil <= DateTimeOffset.UtcNow
         )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         if (!result.Allowed)
         {
-            throw SchoolErrors.Conflict("PROGRAMME_NOT_APPLICABLE");
+            throw new ConflictException(FailureReasons.ProgrammeNotApplicable);
         }
     }
 

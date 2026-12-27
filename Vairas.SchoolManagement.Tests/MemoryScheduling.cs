@@ -20,13 +20,13 @@ internal sealed class MemoryScheduling : ISchoolSchedulingClient
         Preparations++;
         if (RejectPrepare)
         {
-            throw SchoolErrors.Conflict();
+            throw new ConflictException(FailureReasons.RevisionConflict);
         }
 
         Transitions[r.OperationId] = r;
         if (FailPrepare)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         return Task.FromResult(new SchedulingTransitionOutcome(r.OperationId, r.SchoolId, "Prepared", r.AfterRevision));
@@ -42,7 +42,7 @@ internal sealed class MemoryScheduling : ISchoolSchedulingClient
         Finishes++;
         if (FailFinish)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         return Task.FromResult(
@@ -71,5 +71,8 @@ internal sealed class MemoryScheduling : ISchoolSchedulingClient
         Guid group,
         Guid programme,
         CancellationToken ct
-    ) => ProgrammeRefusal is string code ? throw SchoolErrors.Conflict(code) : Task.CompletedTask;
+    ) =>
+        ProgrammeRefusal is string code
+            ? throw new ConflictException(new FailureReason(code, "The command conflicts with current state."))
+            : Task.CompletedTask;
 }

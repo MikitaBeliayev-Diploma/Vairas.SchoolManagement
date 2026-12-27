@@ -16,7 +16,7 @@ public sealed partial class SchoolService
             SchoolRules.Fresh(actor, await s.NowAsync(ct));
             if (write && await HasPendingCoordinationAsync(s, school, ct))
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
             // Invitation access is authorized against the exact target or issuer below.
             // A self-only list must not reveal whether its school filter exists.
@@ -108,7 +108,7 @@ public sealed partial class SchoolService
         var now = await s.NowAsync(ct);
         if (!await CanIssue(s, school, request.Role, actor.UserId, now, ct))
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var prior = await Replay(s, school, operation, fingerprint, actor, ct);
@@ -121,7 +121,7 @@ public sealed partial class SchoolService
                     await s.FindAsync<SchoolInvitation>(
                         x => x.SchoolId == school && x.InvitationId == prior.TargetId,
                         ct
-                    ) ?? throw SchoolErrors.Missing(),
+                    ) ?? throw new NotFoundException(FailureReasons.NotFound),
                     ct
                 ),
                 true
@@ -168,13 +168,13 @@ public sealed partial class SchoolService
         SchoolRules.Id(id);
         await using var s = await InvitationScope(school, actor, false, ct);
         var i = await s.FindAsync<SchoolInvitation>(x => x.SchoolId == school && x.InvitationId == id, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             i.TargetUserId != actor.UserId
             && !await CanIssue(s, school, i.Role, actor.UserId, await s.NowAsync(ct), ct)
         )
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         return await InvitationDto(s, i, ct);
@@ -190,7 +190,7 @@ public sealed partial class SchoolService
     {
         if (limit is < 1 or > 100)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         await using var s = await Open(school, actor, true, false, ct);
@@ -201,21 +201,21 @@ public sealed partial class SchoolService
             {
                 if (cursor.Length > 512)
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 after = JsonSerializer.Deserialize<InvitationCursor>(Convert.FromBase64String(cursor))
-                    ?? throw SchoolErrors.Invalid();
+                    ?? throw new BadRequestException(FailureReasons.ValidationFailed);
                 if (after.School != school)
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 SchoolRules.Id(after.Id);
             }
             catch (Exception e) when (e is FormatException or JsonException)
             {
-                throw SchoolErrors.Invalid();
+                throw new BadRequestException(FailureReasons.ValidationFailed);
             }
         }
         var rows = await s.ListSchoolInvitationsAsync(school, limit + 1, after, ct);
@@ -247,7 +247,7 @@ public sealed partial class SchoolService
         SchoolRules.Fresh(actor, clock.GetUtcNow());
         if (limit is < 1 or > 100)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         if (school.HasValue)
@@ -262,17 +262,17 @@ public sealed partial class SchoolService
             {
                 if (cursor.Length > 512)
                 {
-                    throw SchoolErrors.Invalid();
+                    throw new BadRequestException(FailureReasons.ValidationFailed);
                 }
 
                 after = JsonSerializer.Deserialize<InvitationCursor>(Convert.FromBase64String(cursor))
-                    ?? throw SchoolErrors.Invalid();
+                    ?? throw new BadRequestException(FailureReasons.ValidationFailed);
                 SchoolRules.Id(after.School);
                 SchoolRules.Id(after.Id);
             }
             catch (Exception e) when (e is FormatException or JsonException)
             {
-                throw SchoolErrors.Invalid();
+                throw new BadRequestException(FailureReasons.ValidationFailed);
             }
         }
         var result = new List<InvitationResponse>();
@@ -347,10 +347,10 @@ public sealed partial class SchoolService
         var fingerprint = SchoolRules.Fingerprint("RevokeInvitation", id, request, actor);
         await using var s = await InvitationScope(school, actor, true, ct);
         var i = await s.FindAsync<SchoolInvitation>(x => x.SchoolId == school && x.InvitationId == id, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (!await CanIssue(s, school, i.Role, actor.UserId, await s.NowAsync(ct), ct))
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         var prior = await Replay(s, school, operation, fingerprint, actor, ct);
@@ -362,7 +362,7 @@ public sealed partial class SchoolService
         SchoolRules.Match(request.ExpectedRevision, i.Revision);
         if (i.Status != InvitationStatus.Pending)
         {
-            throw SchoolErrors.Conflict("INVITATION_TERMINAL");
+            throw new ConflictException(FailureReasons.InvitationTerminal);
         }
 
         var now = await s.NowAsync(ct);
@@ -414,7 +414,7 @@ public sealed partial class SchoolService
             var invitation = await completed.FindAsync<SchoolInvitation>(
                 x => x.SchoolId == school && x.InvitationId == id,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             return new(
                 operation,
                 school,
@@ -435,7 +435,7 @@ public sealed partial class SchoolService
             var invitation = await read.FindAsync<SchoolInvitation>(
                 x => x.SchoolId == school && x.InvitationId == id && x.TargetUserId == actor.UserId,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             var prior = await read.FindAsync<SchoolOperation>(
                 x => x.SchoolId == school && x.OperationId == operation,
                 ct
@@ -454,7 +454,7 @@ public sealed partial class SchoolService
             var issued = await read.FindAsync<SchoolOperation>(
                 x => x.SchoolId == school && x.OperationId == invitation.IssuedOperationId,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             issuer = issued.ActorUserId;
         }
         await activity.RequireActiveAsync(issuer, ct);
@@ -463,7 +463,7 @@ public sealed partial class SchoolService
         var i = await s.FindAsync<SchoolInvitation>(
             x => x.SchoolId == school && x.InvitationId == id && x.TargetUserId == actor.UserId,
             ct
-        ) ?? throw SchoolErrors.Missing();
+        ) ?? throw new NotFoundException(FailureReasons.NotFound);
         var existing = await Replay(s, school, operation, fingerprint, actor, ct);
         if (i.Status == InvitationStatus.Accepted)
         {
@@ -472,7 +472,7 @@ public sealed partial class SchoolService
 
         if (existing is not null)
         {
-            throw SchoolErrors.Conflict("INVITATION_TERMINAL");
+            throw new ConflictException(FailureReasons.InvitationTerminal);
         }
 
         SchoolRules.Pending(i, now);
@@ -482,7 +482,7 @@ public sealed partial class SchoolService
             || !await IssuerValid(s, i, now, ct)
         )
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var issuedAgain = await s.FindAsync<SchoolOperation>(
@@ -491,12 +491,12 @@ public sealed partial class SchoolService
         );
         if (issuedAgain?.ActorUserId != issuer)
         {
-            throw SchoolErrors.Conflict();
+            throw new ConflictException(FailureReasons.RevisionConflict);
         }
 
         if (i.Role == SchoolRole.Student)
         {
-            throw SchoolErrors.Gate();
+            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
         }
 
         if (
@@ -504,10 +504,7 @@ public sealed partial class SchoolService
             || i.Role == SchoolRole.Administrator && actor.AdministratorId is null
         )
         {
-            throw new UnprocessableEntityException(
-                "PROFILE_REQUIRED",
-                "Ensure your own role profile in User Management first."
-            );
+            throw new UnprocessableEntityException(FailureReasons.OwnProfileRequired);
         }
 
         var matching = (
@@ -518,7 +515,7 @@ public sealed partial class SchoolService
         ).SingleOrDefault(x => SchoolRules.Effective(x, now));
         if (matching is null)
         {
-            throw SchoolErrors.Gate();
+            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
         }
         // Only unchanged effective staff reuse is a local-only acceptance.
         now = await s.NowAsync(ct);
@@ -563,10 +560,10 @@ public sealed partial class SchoolService
         var op = await s.FindAsync<SchoolOperation>(
             x => x.SchoolId == i.SchoolId && x.OperationId == i.AcceptedOperationId,
             ct
-        ) ?? throw new ServiceUnavailableException("OUTCOME_UNKNOWN", "The accepting outcome cannot be verified.");
+        ) ?? throw new ServiceUnavailableException(FailureReasons.AcceptanceUnverified);
         if (op.Status != OperationStatus.Committed)
         {
-            throw new ServiceUnavailableException("OUTCOME_UNKNOWN", "The accepting outcome has not been finalized.");
+            throw new ServiceUnavailableException(FailureReasons.AcceptanceNotFinalized);
         }
 
         return new(
@@ -589,7 +586,7 @@ public sealed partial class SchoolService
         SchoolRules.Id(r.TargetUserId);
         if (r.Role is not (SchoolRole.Teacher or SchoolRole.Administrator))
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         if (r.InvitationId.HasValue)

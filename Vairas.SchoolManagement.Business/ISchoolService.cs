@@ -6,14 +6,14 @@ namespace Vairas.SchoolManagement.Business;
 public interface ISchoolService
 {
     Task<IReadOnlyList<TeacherResourceResponse>> TeachersAsync(Guid school, SchoolActor actor, CancellationToken ct) =>
-        throw SchoolErrors.Dependency();
+        throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
     Task<IReadOnlyList<WorkspaceResponse>> WorkspacesAsync(SchoolActor actor, CancellationToken ct) =>
-        throw SchoolErrors.Dependency();
+        throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
     Task<IReadOnlyList<EnrollmentResponse>> VisibleEnrollmentsAsync(
         Guid school,
         SchoolActor actor,
         CancellationToken ct
-    ) => throw SchoolErrors.Dependency();
+    ) => throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
     Task<VehicleAuthorityResponse> VehicleAuthorityAsync(VehicleAuthorityRequest request, CancellationToken ct);
     Task<SchoolResponse> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct);
     Task<IReadOnlyList<BranchResponse>> BranchesAsync(Guid school, SchoolActor actor, CancellationToken ct);

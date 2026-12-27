@@ -23,7 +23,7 @@ public sealed class ExceptionHandlingTests
     {
         var translated = DatabaseExceptionTranslator.Translate(new DbUpdateConcurrencyException());
         Assert.That(translated, Is.TypeOf<ConflictException>());
-        Assert.That(((BusinessException)translated!).Code, Is.EqualTo("REVISION_CONFLICT"));
+        Assert.That(((VairasBaseException)translated!).Reason.Code, Is.EqualTo("REVISION_CONFLICT"));
     }
 
     [TestCase(PostgresErrorCodes.UniqueViolation, "sm_one_unresolved_coordination_per_school")]
@@ -33,7 +33,7 @@ public sealed class ExceptionHandlingTests
         var original = Update(state, constraint);
         var translated = DatabaseExceptionTranslator.Translate(original);
         Assert.That(translated, Is.TypeOf<ConflictException>());
-        Assert.That(((BusinessException)translated!).Code, Is.EqualTo("RELATIONSHIP_CONFLICT"));
+        Assert.That(((VairasBaseException)translated!).Reason.Code, Is.EqualTo("RELATIONSHIP_CONFLICT"));
         Assert.That(translated!.InnerException, Is.SameAs(original));
     }
 
@@ -44,7 +44,7 @@ public sealed class ExceptionHandlingTests
     {
         var translated = DatabaseExceptionTranslator.Translate(Postgres(state));
         Assert.That(translated, Is.TypeOf<ServiceUnavailableException>());
-        Assert.That(((BusinessException)translated!).Code, Is.EqualTo("RETRY_REQUIRED"));
+        Assert.That(((VairasBaseException)translated!).Reason.Code, Is.EqualTo("RETRY_REQUIRED"));
     }
 
     [TestCase(PostgresErrorCodes.UniqueViolation)]
@@ -57,7 +57,7 @@ public sealed class ExceptionHandlingTests
         Assert.That(translated, Is.TypeOf<PersistenceFailureException>());
         var failure = (PersistenceFailureException)translated!;
         Assert.That((failure.SqlState, failure.Constraint), Is.EqualTo((state, "operation_resolution_time")));
-        Assert.That(translated, Is.Not.InstanceOf<BusinessException>());
+        Assert.That(translated, Is.Not.InstanceOf<VairasBaseException>());
     }
 
     [TestCase("save")]
@@ -81,13 +81,13 @@ public sealed class ExceptionHandlingTests
         };
         var translated = DatabaseExceptionTranslator.Translate(thrown);
         Assert.That(translated, Is.TypeOf<ServiceUnavailableException>());
-        Assert.That(((BusinessException)translated!).Code, Is.EqualTo("DATABASE_UNAVAILABLE"));
+        Assert.That(((VairasBaseException)translated!).Reason.Code, Is.EqualTo("DATABASE_UNAVAILABLE"));
     }
 
     [Test]
     public void Business_exceptions_and_cancellation_pass_through_untranslated()
     {
-        Assert.That(DatabaseExceptionTranslator.Translate(new NotFoundException("NOT_FOUND")), Is.Null);
+        Assert.That(DatabaseExceptionTranslator.Translate(new NotFoundException(Reason("NOT_FOUND"))), Is.Null);
         Assert.That(DatabaseExceptionTranslator.Translate(new OperationCanceledException()), Is.Null);
         Assert.That(DatabaseExceptionTranslator.Translate(new InvalidOperationException()), Is.Null);
     }
@@ -110,24 +110,26 @@ public sealed class ExceptionHandlingTests
 
     [TestCaseSource(nameof(Categories))]
     public async Task Each_application_category_maps_to_its_http_status_with_the_existing_code(
-        (BusinessException Exception, int Status) item
+        (VairasBaseException Exception, int Status) item
     )
     {
         var (status, body) = await Handle(item.Exception);
         Assert.That(status, Is.EqualTo(item.Status));
-        Assert.That(body, Does.Contain("\"code\":\"" + item.Exception.Code + "\""));
+        Assert.That(body, Does.Contain("\"code\":\"" + item.Exception.Reason.Code + "\""));
     }
 
-    private static IEnumerable<(BusinessException, int)> Categories() =>
+    private static FailureReason Reason(string code) => new(code, "The operation could not be completed.");
+
+    private static IEnumerable<(VairasBaseException, int)> Categories() =>
         [
-            (new BadRequestException("VALIDATION_FAILED"), 400),
-            (new UnauthorizedException("SESSION_INVALID"), 401),
-            (new ForbiddenException("ACCESS_DENIED"), 403),
-            (new NotFoundException("NOT_FOUND"), 404),
-            (new ConflictException("REVISION_CONFLICT"), 409),
-            (new UnprocessableEntityException("ASSESSMENT_NOT_READY"), 422),
-            (new ServiceUnavailableException("DEPENDENCY_UNAVAILABLE"), 503),
-            (new GoneException("INVITATION_EXPIRED"), 410),
+            (new BadRequestException(Reason("VALIDATION_FAILED")), 400),
+            (new UnauthorizedException(Reason("SESSION_INVALID")), 401),
+            (new ForbiddenException(Reason("ACCESS_DENIED")), 403),
+            (new NotFoundException(Reason("NOT_FOUND")), 404),
+            (new ConflictException(Reason("REVISION_CONFLICT")), 409),
+            (new UnprocessableEntityException(Reason("ASSESSMENT_NOT_READY")), 422),
+            (new ServiceUnavailableException(Reason("DEPENDENCY_UNAVAILABLE")), 503),
+            (new GoneException(Reason("INVITATION_EXPIRED")), 410),
         ];
 
     [Test]
@@ -164,7 +166,7 @@ public sealed class ExceptionHandlingTests
     public async Task Invalid_enrollment_fields_are_named_without_values()
     {
         // US-001 / AC-002: the response identifies the invalid fields and keeps the public VALIDATION_FAILED code.
-        var error = Assert.Throws<InvalidFieldsException>(() => SchoolRules.EnrollmentFields(new(Guid.Empty, "   ")))!;
+        var error = Assert.Throws<BadRequestException>(() => SchoolRules.EnrollmentFields(new(Guid.Empty, "   ")))!;
         Assert.That(error.Fields, Is.EqualTo(new[] { "studentId", "licenseCategory" }));
         var (status, body) = await Handle(error);
         Assert.That(status, Is.EqualTo(400));
@@ -174,7 +176,7 @@ public sealed class ExceptionHandlingTests
         );
         Assert.That(
             Assert
-                .Throws<InvalidFieldsException>(() =>
+                .Throws<BadRequestException>(() =>
                     SchoolRules.EnrollmentFields(new(Guid.NewGuid(), new string('B', 21)))
                 )!
                 .Fields,

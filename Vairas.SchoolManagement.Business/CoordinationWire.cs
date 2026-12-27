@@ -13,5 +13,6 @@ public static class CoordinationWire
     public static string Save<T>(T value) => JsonSerializer.Serialize(value, Json);
 
     public static T Read<T>(string value) =>
-        JsonSerializer.Deserialize<T>(value, Json) ?? throw SchoolErrors.Dependency();
+        JsonSerializer.Deserialize<T>(value, Json)
+        ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
 }

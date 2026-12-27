@@ -22,7 +22,7 @@ public sealed partial class SchoolSchedulingService
             var enrollment =
                 request.Kind == "EndEnrollment"
                     ? await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == id, ct)
-                        ?? throw SchoolErrors.Dependency()
+                        ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
                     : new StudentEnrollment
                     {
                         EnrollmentId = id,
@@ -125,7 +125,7 @@ public sealed partial class SchoolSchedulingService
             var member = await s.FindAsync<SchoolMembership>(
                 x => x.SchoolId == school && x.MembershipId == request.TargetId,
                 ct
-            ) ?? throw SchoolErrors.Dependency();
+            ) ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             Fact(
                 "SchoolMembershipEnded",
                 member.MembershipId,

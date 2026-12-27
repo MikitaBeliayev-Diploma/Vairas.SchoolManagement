@@ -32,7 +32,9 @@ internal static class IdentityHolds
         );
         if (open.Any(x => SchoolService.IdentityHoldReasons.Contains(x.ReasonCode)))
         {
-            throw administrator ? SchoolErrors.Conflict("IDENTITY_UNRESOLVED") : SchoolErrors.Denied();
+            throw administrator
+                ? new ConflictException(FailureReasons.IdentityUnresolved)
+                : new ForbiddenException(FailureReasons.AccessDenied);
         }
     }
 }

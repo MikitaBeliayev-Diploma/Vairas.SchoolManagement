@@ -36,7 +36,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                     default
                 )
             );
-            Assert.That((assign.HttpStatus(), assign.Code), Is.EqualTo((404, "NOT_FOUND")));
+            Assert.That((assign.HttpStatus(), assign.Reason.Code), Is.EqualTo((404, "NOT_FOUND")));
             var enrol = Business.ThrowsBusinessAsync(async () =>
                 await Coordinator.ChangeAsync(
                     School,
@@ -46,7 +46,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                     default
                 )
             );
-            Assert.That((enrol.HttpStatus(), enrol.Code), Is.EqualTo((404, "NOT_FOUND")));
+            Assert.That((enrol.HttpStatus(), enrol.Reason.Code), Is.EqualTo((404, "NOT_FOUND")));
         }
         Assert.That(Store.Commits, Is.Zero);
     }
@@ -88,7 +88,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 default
             )
         );
-        Assert.That((error.HttpStatus(), error.Code), Is.EqualTo((404, "NOT_FOUND")));
+        Assert.That((error.HttpStatus(), error.Reason.Code), Is.EqualTo((404, "NOT_FOUND")));
     }
 
     [Test]
@@ -154,7 +154,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 default
             )
         );
-        Assert.That((error.HttpStatus(), error.Code), Is.EqualTo((409, "IDEMPOTENCY_KEY_REUSED")));
+        Assert.That((error.HttpStatus(), error.Reason.Code), Is.EqualTo((409, "IDEMPOTENCY_KEY_REUSED")));
         Assert.That(Store.Rows.OfType<SchoolCoordination>(), Is.Empty);
         Assert.That(Store.Rows.OfType<SchoolMembership>().Any(x => x.UserId == Target), Is.False);
         Assert.That(
@@ -391,7 +391,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 .ThrowsBusinessAsync(async () =>
                     await Service.RaiseIdentityHoldAsync(School, Enrollment, new("ANYTHING"), operation, Admin, default)
                 )
-                .Code,
+                .Reason.Code,
             Is.EqualTo("VALIDATION_FAILED")
         );
         var hold = await Service.RaiseIdentityHoldAsync(
@@ -430,13 +430,13 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                         default
                     )
                 )
-                .Code,
+                .Reason.Code,
             Is.EqualTo("IDENTITY_HOLD_EXISTS")
         );
         var blocked = Business.ThrowsBusinessAsync(async () =>
             await Coordinator.SnapshotAsync(new(input, AdminUser), default)
         );
-        Assert.That((blocked.HttpStatus(), blocked.Code), Is.EqualTo((409, "IDENTITY_UNRESOLVED")));
+        Assert.That((blocked.HttpStatus(), blocked.Reason.Code), Is.EqualTo((409, "IDENTITY_UNRESOLVED")));
         // The hold stops new allocations only: an existing lesson is still read and completed, and only the administrator is told why.
         Assert.That(
             (await Coordinator.SnapshotAsync(new(input, AdminUser, false), default)).StudentId,
@@ -465,7 +465,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Assert.That(
             Business
                 .ThrowsBusinessAsync(async () => await Coordinator.SnapshotAsync(new(input, AdminUser), default))
-                .Code,
+                .Reason.Code,
             Is.EqualTo("IDENTITY_UNRESOLVED")
         );
     }

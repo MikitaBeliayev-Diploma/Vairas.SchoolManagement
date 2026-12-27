@@ -39,18 +39,19 @@ public sealed partial class SchoolService(
                 )
             )
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             if (write && await HasPendingCoordinationAsync(session, school, ct))
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
-            var row = await session.FindAsync<School>(x => x.SchoolId == school, ct) ?? throw SchoolErrors.Missing();
+            var row = await session.FindAsync<School>(x => x.SchoolId == school, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (row.Status != SchoolStatus.Active)
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             return session;
@@ -263,7 +264,8 @@ public sealed partial class SchoolService(
         SchoolRules.Id(id);
         await using var s = await Open(school, actor, false, false, ct);
         return SchoolRules.Branch(
-            await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == id, ct) ?? throw SchoolErrors.Missing()
+            await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == id, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound)
         );
     }
 
@@ -295,7 +297,7 @@ public sealed partial class SchoolService(
             && (request.CountryCode.Length != 2 || request.CountryCode.Any(c => c is < 'A' or > 'Z'))
         )
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         var command = id.HasValue ? "UpdateBranch" : "CreateBranch";
@@ -308,14 +310,18 @@ public sealed partial class SchoolService(
         );
         if (prior is not null)
         {
-            return new(operation, SchoolRules.Branch(row ?? throw SchoolErrors.Missing()), true);
+            return new(
+                operation,
+                SchoolRules.Branch(row ?? throw new NotFoundException(FailureReasons.NotFound)),
+                true
+            );
         }
 
         if (id.HasValue)
         {
             if (row is null)
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             SchoolRules.Match(expected!.Value, row.Revision);
@@ -414,12 +420,12 @@ public sealed partial class SchoolService(
         await using var s = await Open(school, actor, false, false, ct);
         if (!await CanGroup(s, school, id, actor, ct))
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         return SchoolRules.Group(
             await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == id, ct)
-                ?? throw SchoolErrors.Missing()
+                ?? throw new NotFoundException(FailureReasons.NotFound)
         );
     }
 
@@ -459,20 +465,20 @@ public sealed partial class SchoolService(
         );
         if (prior is not null)
         {
-            return new(operation, SchoolRules.Group(row ?? throw SchoolErrors.Missing()), true);
+            return new(operation, SchoolRules.Group(row ?? throw new NotFoundException(FailureReasons.NotFound)), true);
         }
 
         if (id.HasValue)
         {
             if (row is null)
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             SchoolRules.Match(expected!.Value, row.Revision);
             if (request.BranchId != row.BranchId || request.CategoryCode != row.CategoryCode)
             {
-                throw SchoolErrors.Gate();
+                throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
             }
 
             row.Revision++;
@@ -488,7 +494,7 @@ public sealed partial class SchoolService(
                     is null
             )
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             row = new()
@@ -560,7 +566,7 @@ public sealed partial class SchoolService(
             now = await s.NowAsync(ct);
             if (await Admin(s, school, actor.UserId, now, ct) is null)
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             memberships = await s.ListAsync<SchoolMembership>(x => x.SchoolId == school, ct);
@@ -597,7 +603,7 @@ public sealed partial class SchoolService(
         SchoolRules.Id(id);
         await using var s = await Open(school, actor, false, false, ct);
         var row = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == id, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             !Operator(actor.UserId)
             && actor.StudentId != row.StudentId
@@ -606,7 +612,7 @@ public sealed partial class SchoolService(
         {
             if (actor.TeacherId is not Guid teacher)
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             var now = await s.NowAsync(ct);
@@ -630,7 +636,7 @@ public sealed partial class SchoolService(
                 ).Any(x => x.AssignedAt <= now && (x.EndedAt == null || x.EndedAt > now))
             )
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
         }
         return SchoolRules.Enrollment(row);
@@ -763,9 +769,9 @@ public sealed partial class SchoolService(
         };
         if (!exists)
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
-        throw SchoolErrors.Gate();
+        throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
     }
 }

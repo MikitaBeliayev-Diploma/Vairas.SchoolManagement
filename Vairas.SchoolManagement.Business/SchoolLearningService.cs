@@ -13,7 +13,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         var school = await s.FindAsync<School>(
             x => x.SchoolId == request.SchoolId && x.Status == SchoolStatus.Active,
             ct
-        ) ?? throw SchoolErrors.Missing();
+        ) ?? throw new NotFoundException(FailureReasons.NotFound);
         var now = await s.NowAsync(ct);
         var roles =
             request.ActorUserId == Guid.Empty
@@ -39,13 +39,13 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         TrainingGroup? group = null;
         // Conflicts about the enrollment are told only to a caller who is admitted to it (R.34): they are decided below the
         // admission check, so a caller without access cannot learn that the enrollment exists.
-        string? conflict = null;
+        FailureReason? conflict = null;
         if (request.EnrollmentId is Guid enrollmentId)
         {
             enrollment = await s.FindAsync<StudentEnrollment>(
                 x => x.SchoolId == request.SchoolId && x.EnrollmentId == enrollmentId,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             var groups = (
                 await s.ListAsync<StudentGroupMembership>(
                     x => x.SchoolId == request.SchoolId && x.EnrollmentId == enrollmentId,
@@ -56,7 +56,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
                 .ToArray();
             if (groups.Length > 1)
             {
-                conflict = "AMBIGUOUS_PROGRAMME_ASSOCIATION";
+                conflict = FailureReasons.AmbiguousProgrammeAssociation;
             }
             else
             {
@@ -67,10 +67,10 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         if (groupId is Guid g)
         {
             group = await s.FindAsync<TrainingGroup>(x => x.SchoolId == request.SchoolId && x.GroupId == g, ct)
-                ?? throw SchoolErrors.Missing();
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (enrollment is not null && group.CategoryCode != enrollment.CategoryCode)
             {
-                conflict ??= "GROUP_CATEGORY_MISMATCH";
+                conflict ??= FailureReasons.GroupCategoryMismatch;
             }
         }
         var assigned = false;
@@ -117,12 +117,12 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             || teacher && (assessor || assigned || lessonInstructor || enrollment is null && groupId is null);
         if (!allowed)
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         if (conflict is not null)
         {
-            throw SchoolErrors.Conflict(conflict);
+            throw new ConflictException(conflict);
         }
         // Evidence-only validation is a read-only owner leaf used while School completes its own coordination.
         // New Learning commands always request ordinary admission and remain blocked by pending coordination.
@@ -140,12 +140,12 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             ).Count > 0
         )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         if (clock.GetUtcNow() >= began.AddSeconds(30))
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         var latest = await s.FindAsync<SchoolCoordination>(
@@ -198,7 +198,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             || request.EnrollmentId is not null && authority.EnrollmentStatus != "Active"
         )
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         await using var s = await store.OpenAsync(request.SchoolId, false, ct);
@@ -247,7 +247,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             || teachers.Length == 0
         )
         {
-            throw SchoolErrors.Conflict("PLANNING_RESOURCES_INCOMPLETE");
+            throw new ConflictException(FailureReasons.PlanningResourcesIncomplete);
         }
 
         await IdentityHolds.RequireNoneAsync(

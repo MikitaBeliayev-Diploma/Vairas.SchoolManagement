@@ -123,17 +123,17 @@ public abstract class BusinessFixture
             default
         );
 
-    protected static BusinessException Error(TestDelegate action, string code)
+    protected static VairasBaseException Error(TestDelegate action, string code)
     {
         var e = Business.ThrowsBusiness(() => action())!;
-        Assert.That(e.Code, Is.EqualTo(code));
+        Assert.That(e.Reason.Code, Is.EqualTo(code));
         return e;
     }
 
-    protected static BusinessException Error(AsyncTestDelegate action, string code)
+    protected static VairasBaseException Error(AsyncTestDelegate action, string code)
     {
         var e = Business.ThrowsBusinessAsync(() => action())!;
-        Assert.That(e.Code, Is.EqualTo(code));
+        Assert.That(e.Reason.Code, Is.EqualTo(code));
         return e;
     }
 }

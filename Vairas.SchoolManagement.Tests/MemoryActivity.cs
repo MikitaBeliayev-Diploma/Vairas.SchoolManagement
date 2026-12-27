@@ -17,14 +17,18 @@ public sealed class MemoryActivity : IUserActivity
         Calls.Add(user);
         if (Inactive.Contains(user))
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         return Task.CompletedTask;
     }
 
     public Task<ProfileBinding> BindingAsync(string kind, Guid profile, CancellationToken ct) =>
-        Task.FromResult(Bindings.TryGetValue(profile, out var b) ? b : throw SchoolErrors.Dependency());
+        Task.FromResult(
+            Bindings.TryGetValue(profile, out var b)
+                ? b
+                : throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
+        );
 
     public Dictionary<Guid, PersonName> Names { get; } = [];
 
@@ -34,5 +38,5 @@ public sealed class MemoryActivity : IUserActivity
     public UserRoleProfiles? Profiles { get; set; }
 
     public Task<UserRoleProfiles> RoleProfilesAsync(Guid user, CancellationToken ct) =>
-        Task.FromResult(Profiles ?? throw SchoolErrors.Dependency());
+        Task.FromResult(Profiles ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable));
 }

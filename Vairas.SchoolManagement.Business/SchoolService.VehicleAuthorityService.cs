@@ -22,7 +22,7 @@ public sealed partial class SchoolService
 
         if (request.SchoolMembershipId.HasValue && !request.TeacherId.HasValue)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         var deadline = clock.GetUtcNow().AddSeconds(30);
@@ -37,7 +37,7 @@ public sealed partial class SchoolService
             binding = await activity.BindingAsync("Teacher", teacher, ct);
             if (binding.Kind != "Teacher" || binding.ProfileId != teacher || binding.UserId == Guid.Empty)
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             if (binding.Active)
@@ -58,7 +58,7 @@ public sealed partial class SchoolService
         var school = await s.FindAsync<School>(x => x.SchoolId == request.SchoolId, ct);
         if (school is null)
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         Branch? branch = request.BranchId is Guid branchId
@@ -90,7 +90,7 @@ public sealed partial class SchoolService
             ).Count > 0;
         if (pending || now >= deadline)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         var allowed =

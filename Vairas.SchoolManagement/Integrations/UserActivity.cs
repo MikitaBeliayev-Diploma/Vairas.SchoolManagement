@@ -29,12 +29,12 @@ public sealed class UserActivity(IDependencyTransport transport, IOptions<Depend
         );
         if (status.UserId != id)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         if (!status.Active)
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
     }
 
@@ -49,7 +49,7 @@ public sealed class UserActivity(IDependencyTransport transport, IOptions<Depend
         );
         if (binding.ProfileId != profileId || binding.Kind != kind || binding.UserId == Guid.Empty)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         return binding;
@@ -79,7 +79,7 @@ public sealed class UserActivity(IDependencyTransport transport, IOptions<Depend
             );
             if (page.Any(x => !chunk.Contains(x.UserId)))
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             result.AddRange(page);

@@ -23,7 +23,7 @@ public sealed partial class SchoolService : IMembershipReviewService
             || message.Fingerprint is not { Length: 64 }
         )
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         await using (var read = await store.OpenAsync(Guid.Empty, false, ct))
@@ -33,13 +33,13 @@ public sealed partial class SchoolService : IMembershipReviewService
             {
                 return prior.Fingerprint == message.Fingerprint
                     ? new(prior.Outcome, prior.ReviewsRaised)
-                    : throw SchoolErrors.Conflict("EVENT_ID_REUSED");
+                    : throw new ConflictException(FailureReasons.EventIdReused);
             }
         }
         var user = await activity.RoleProfilesAsync(message.UserId, ct);
         if (user.UserId != message.UserId || user.Revision < message.UserRevision)
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         var raised = 0;
@@ -161,17 +161,17 @@ public sealed partial class SchoolService : IMembershipReviewService
         var note = request.Note?.Trim() ?? "";
         if (note.Length is < 1 or > 500)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         await using var s = await Open(school, actor, true, true, ct);
         var row = await s.FindAsync<MembershipReview>(x => x.ReviewId == review && x.SchoolId == school, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (row.ResolvedAt is not null)
         {
             return row.ResolvedByUserId == actor.UserId && row.ResolutionNote == note
                 ? ReviewDto(row)
-                : throw SchoolErrors.Conflict("REVIEW_ALREADY_RESOLVED");
+                : throw new ConflictException(FailureReasons.ReviewAlreadyResolved);
         }
 
         row.ResolvedAt = await s.NowAsync(ct);
@@ -206,12 +206,12 @@ public sealed partial class SchoolService : IMembershipReviewService
         SchoolRules.Id(operation);
         if (request?.Reason is not { } reason || !IdentityHoldReasons.Contains(reason))
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         await using var s = await Open(school, actor, true, true, ct);
         var row = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == enrollment, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         var replay = await s.FindAsync<MembershipReview>(
             x => x.SourceEventId == operation && x.TargetKind == "Enrollment" && x.TargetId == enrollment,
             ct
@@ -220,7 +220,7 @@ public sealed partial class SchoolService : IMembershipReviewService
         {
             return replay.SchoolId == school && replay.ReasonCode == reason
                 ? ReviewDto(replay)
-                : throw SchoolErrors.Conflict("IDEMPOTENCY_KEY_REUSED");
+                : throw new ConflictException(FailureReasons.IdempotencyKeyReused);
         }
 
         if (
@@ -236,7 +236,7 @@ public sealed partial class SchoolService : IMembershipReviewService
             ).Any(x => IdentityHoldReasons.Contains(x.ReasonCode))
         )
         {
-            throw SchoolErrors.Conflict("IDENTITY_HOLD_EXISTS");
+            throw new ConflictException(FailureReasons.IdentityHoldExists);
         }
         // The subject is the account the learner profile is bound to, when there is one; an absent binding is itself the problem.
         Guid subject;
@@ -244,7 +244,7 @@ public sealed partial class SchoolService : IMembershipReviewService
         {
             subject = (await activity.BindingAsync("Student", row.StudentId, ct)).UserId;
         }
-        catch (BusinessException e) when (e is NotFoundException or ForbiddenException)
+        catch (VairasBaseException e) when (e is NotFoundException or ForbiddenException)
         {
             subject = Guid.Empty;
         }

@@ -52,7 +52,7 @@ public sealed class WorkloadTokens(
             using var response = await factory.CreateClient("dependencies").SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             var value = await response.Content.ReadFromJsonAsync<Token>(ct);
@@ -63,7 +63,7 @@ public sealed class WorkloadTokens(
                 || value.ExpiresIn <= 30
             )
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             cache[scope] = (value.AccessToken, clock.GetUtcNow().AddSeconds(Math.Min(value.ExpiresIn, 3600)));
@@ -74,7 +74,7 @@ public sealed class WorkloadTokens(
                 || e is OperationCanceledException && !ct.IsCancellationRequested
             )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
         finally
         {

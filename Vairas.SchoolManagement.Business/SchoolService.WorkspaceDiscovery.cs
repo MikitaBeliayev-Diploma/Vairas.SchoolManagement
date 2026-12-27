@@ -87,7 +87,7 @@ public sealed partial class SchoolService
         {
             names = await activity.NamesAsync(learners, ct);
         }
-        catch (BusinessException)
+        catch (VairasBaseException)
         {
             return result;
         }

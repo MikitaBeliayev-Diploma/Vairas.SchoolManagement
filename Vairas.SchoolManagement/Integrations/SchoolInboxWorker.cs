@@ -27,7 +27,7 @@ public sealed class SchoolInboxWorker(
     {
         if (body.ToMemory().Length > 16384)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         try
@@ -48,7 +48,7 @@ public sealed class SchoolInboxWorker(
                 || revision < 1
             )
             {
-                throw SchoolErrors.Invalid();
+                throw new BadRequestException(FailureReasons.ValidationFailed);
             }
 
             var occurred = DateTimeOffset.Parse(
@@ -73,7 +73,7 @@ public sealed class SchoolInboxWorker(
                         or ArgumentNullException
             )
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
     }
 
@@ -141,7 +141,7 @@ public sealed class SchoolInboxWorker(
             }
             catch (Exception e) when (!args.CancellationToken.IsCancellationRequested)
             {
-                var code = e is BusinessException s ? s.Code : e.GetType().Name;
+                var code = e is VairasBaseException s ? s.Reason.Code : e.GetType().Name;
                 logger.LogWarning(
                     "School inbox event deferred: {Code}; delivery {DeliveryCount}",
                     code,

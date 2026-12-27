@@ -19,7 +19,7 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
             || request.TeacherId == Guid.Empty
         )
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         var started = clock.GetUtcNow();
@@ -28,7 +28,7 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
         await using (var session = await store.OpenAsync(request.SchoolId, false, ct))
         {
             school = await session.FindAsync<School>(x => x.SchoolId == request.SchoolId, ct)
-                ?? throw SchoolErrors.Missing();
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (school.Status != SchoolStatus.Active)
             {
                 return new(request.SchoolId, school.Name, school.Revision, [], started.AddSeconds(30));
@@ -48,7 +48,7 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
                 ).Count != 0
             )
             {
-                throw SchoolErrors.Dependency();
+                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
             var now = await session.NowAsync(ct);
@@ -87,14 +87,14 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
 
         await using var verify = await store.OpenAsync(request.SchoolId, false, ct);
         var current = await verify.FindAsync<School>(x => x.SchoolId == request.SchoolId, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             current.Status != SchoolStatus.Active
             || current.Revision != school.Revision
             || clock.GetUtcNow() >= started.AddSeconds(30)
         )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         var time = await verify.NowAsync(ct);

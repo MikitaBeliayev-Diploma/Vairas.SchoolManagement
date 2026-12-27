@@ -376,28 +376,28 @@ public sealed class SchoolIntegrationTests
         // An identifier that is not this school's enrollment or group is denied without saying whether it exists elsewhere.
         Assert.That(
             Assert
-                .CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () =>
+                .CatchAsync<VairasBaseException>(async () =>
                     await service.PlanningReferencesAsync(
                         new(school, env.Administrator.UserId, [Guid.NewGuid()], [], []),
                         default
                     )
                 )!
-                .Code,
+                .Reason.Code,
             Is.EqualTo("ACCESS_DENIED")
         );
         Assert.That(
             Assert
-                .CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () =>
+                .CatchAsync<VairasBaseException>(async () =>
                     await service.PlanningReferencesAsync(
                         new(school, env.Administrator.UserId, [], [Guid.NewGuid()], []),
                         default
                     )
                 )!
-                .Code,
+                .Reason.Code,
             Is.EqualTo("ACCESS_DENIED")
         );
         Assert.That(
-            Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () =>
+            Assert.CatchAsync<VairasBaseException>(async () =>
                 await service.PlanningReferencesAsync(
                     new(school, env.Administrator.UserId, [], [], [Guid.NewGuid()]),
                     default
@@ -407,13 +407,13 @@ public sealed class SchoolIntegrationTests
         );
         // Only an administrator of that school may ask.
         Assert.That(
-            Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () =>
+            Assert.CatchAsync<VairasBaseException>(async () =>
                 await service.PlanningReferencesAsync(new(school, env.Target.UserId, [], [], []), default)
             ),
             Is.Not.Null
         );
         Assert.That(
-            Assert.CatchAsync<Vairas.SchoolManagement.Business.BusinessException>(async () =>
+            Assert.CatchAsync<VairasBaseException>(async () =>
                 await service.PlanningReferencesAsync(new(other, env.Outsider.UserId, [], [], []), default)
             ),
             Is.Not.Null

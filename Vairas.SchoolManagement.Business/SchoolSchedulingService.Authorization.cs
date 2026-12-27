@@ -27,7 +27,7 @@ public sealed partial class SchoolSchedulingService(
     {
         var now = await s.NowAsync(ct);
         var row = await s.FindAsync<School>(x => x.SchoolId == school && x.Status == SchoolStatus.Active, ct)
-            ?? throw SchoolErrors.Missing();
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             (
                 await s.ListAsync<SchoolOperation>(
@@ -40,7 +40,7 @@ public sealed partial class SchoolSchedulingService(
             ).Count > 0
         )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         var roles = (await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == actor, ct))
@@ -48,7 +48,7 @@ public sealed partial class SchoolSchedulingService(
             .ToArray();
         if (roles.Length == 0 && !Operator(actor))
         {
-            throw SchoolErrors.Missing();
+            throw new NotFoundException(FailureReasons.NotFound);
         }
 
         return (row, roles, roles.Any(x => x.Role == SchoolRole.Administrator));
@@ -105,7 +105,7 @@ public sealed partial class SchoolSchedulingService(
         var teacher = await activity.BindingAsync("Teacher", r.TeacherId, ct);
         if (!teacher.Active)
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         ProfileBinding? student = r.StudentId is Guid studentId
@@ -118,20 +118,22 @@ public sealed partial class SchoolSchedulingService(
         // so; anyone else is simply denied.
         if (student is not null && !student.Active)
         {
-            throw admin ? SchoolErrors.Conflict("IDENTITY_UNRESOLVED") : SchoolErrors.Denied();
+            throw admin
+                ? new ConflictException(FailureReasons.IdentityUnresolved)
+                : new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var branch = await s.FindAsync<Branch>(
             x => x.SchoolId == r.SchoolId && x.BranchId == r.BranchId && x.Status == SchoolStatus.Active,
             ct
-        ) ?? throw SchoolErrors.Missing();
+        ) ?? throw new NotFoundException(FailureReasons.NotFound);
         var teacherRoles = await s.ListAsync<SchoolMembership>(
             x => x.SchoolId == r.SchoolId && x.UserId == teacher.UserId && x.Role == SchoolRole.Teacher,
             ct
         );
         if (!teacherRoles.Any(x => Current(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)))
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var participants = Array.Empty<SchedulingParticipant>();
@@ -141,7 +143,7 @@ public sealed partial class SchoolSchedulingService(
             var e = await s.FindAsync<StudentEnrollment>(
                 x => x.SchoolId == r.SchoolId && x.EnrollmentId == enrollment,
                 ct
-            ) ?? throw SchoolErrors.Missing();
+            ) ?? throw new NotFoundException(FailureReasons.NotFound);
             if (
                 student is null
                 || e.StudentId != r.StudentId
@@ -150,7 +152,7 @@ public sealed partial class SchoolSchedulingService(
                 || !SchoolRules.Covers(e.StartedAt, e.EndedAt, r.StartsAt, r.EndsAt)
             )
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             if (
@@ -162,7 +164,7 @@ public sealed partial class SchoolSchedulingService(
                 ).Any(x => SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt))
             )
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             if (
@@ -171,7 +173,7 @@ public sealed partial class SchoolSchedulingService(
                 && !(value.ActorUserId == teacher.UserId && roles.Any(x => x.Role == SchoolRole.Teacher))
             )
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             if (value.Allocating)
@@ -182,14 +184,14 @@ public sealed partial class SchoolSchedulingService(
         else if (r.GroupId is Guid group)
         {
             var g = await s.FindAsync<TrainingGroup>(x => x.SchoolId == r.SchoolId && x.GroupId == group, ct)
-                ?? throw SchoolErrors.Missing();
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (
                 g.BranchId != branch.BranchId
                 || g.CategoryCode != r.Category
                 || !SchoolRules.Covers(g.StartedAt, g.EndedAt, r.StartsAt, r.EndsAt)
             )
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             var assignments = await s.ListAsync<TeacherGroupAssignment>(
@@ -198,7 +200,7 @@ public sealed partial class SchoolSchedulingService(
             );
             if (!assignments.Any(x => SchoolRules.Covers(x.AssignedAt, x.EndedAt, r.StartsAt, r.EndsAt)))
             {
-                throw SchoolErrors.Denied();
+                throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
             var roster = await s.ListAsync<GroupRosterMember>(
@@ -217,7 +219,7 @@ public sealed partial class SchoolSchedulingService(
                 || participants.Select(x => x.StudentId).Distinct().Count() != participants.Length
             )
             {
-                throw SchoolErrors.Conflict("AMBIGUOUS_PARTICIPANT");
+                throw new ConflictException(FailureReasons.AmbiguousParticipant);
             }
 
             var isParticipant = false;
@@ -226,7 +228,7 @@ public sealed partial class SchoolSchedulingService(
                 var binding = await activity.BindingAsync("Student", participant.StudentId, ct);
                 if (!binding.Active)
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 await activity.RequireActiveAsync(binding.UserId, ct);
@@ -239,7 +241,7 @@ public sealed partial class SchoolSchedulingService(
                     ).Any(x => SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt))
                 )
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 if (binding.UserId == value.ActorUserId && roles.Any(x => x.Role == SchoolRole.Student))
@@ -249,7 +251,7 @@ public sealed partial class SchoolSchedulingService(
             }
             if (!admin && value.ActorUserId != teacher.UserId && !isParticipant)
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             if (value.Allocating)
@@ -267,7 +269,7 @@ public sealed partial class SchoolSchedulingService(
         }
         else
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         var teacherMembershipIds = teacherRoles.Where(x => Current(x, now)).Select(x => x.MembershipId).ToArray();
@@ -324,13 +326,13 @@ public sealed partial class SchoolSchedulingService(
         var teachers = r.TeacherIds ?? [];
         if (enrollments.Length > 1000 || groups.Length > 1000 || teachers.Length > 1000)
         {
-            throw SchoolErrors.Invalid();
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         var authority = await AccessAsync(r.SchoolId, r.ActorUserId, ct);
         if (!authority.Administrator)
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         await using var s = await store.OpenAsync(r.SchoolId, false, ct);
@@ -339,7 +341,7 @@ public sealed partial class SchoolSchedulingService(
             .ToHashSet();
         if (enrollments.Any(x => !known.Contains(x)))
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var ownGroups = (await s.ListAsync<TrainingGroup>(x => x.SchoolId == r.SchoolId, ct))
@@ -347,7 +349,7 @@ public sealed partial class SchoolSchedulingService(
             .ToHashSet();
         if (groups.Any(x => !ownGroups.Contains(x)))
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         var ineligible = new List<Guid>();
@@ -364,7 +366,7 @@ public sealed partial class SchoolSchedulingService(
                 var binding = await activity.BindingAsync("Teacher", teacher, ct);
                 if (!ever.Contains(binding.UserId))
                 {
-                    throw SchoolErrors.Denied();
+                    throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
                 if (!binding.Active || !current.Contains(binding.UserId))
@@ -381,7 +383,7 @@ public sealed partial class SchoolSchedulingService(
         var authority = await AccessAsync(r.SchoolId, r.ActorUserId, ct);
         if (!authority.RuleOwner)
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         await using var s = await store.OpenAsync(r.SchoolId, false, ct);
@@ -418,7 +420,7 @@ public sealed partial class SchoolSchedulingService(
         }
         if (!known)
         {
-            throw SchoolErrors.Denied();
+            throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         return new(true, r.SchoolId, r.ActorUserId, r.ScopeKind, r.ScopeResourceId);

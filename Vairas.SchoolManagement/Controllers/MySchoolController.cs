@@ -51,7 +51,7 @@ public sealed class MySchoolController(ISchoolService school, ISchoolActorFactor
     {
         if (scope is not (null or "mine" or "school") || scope == "school" && schoolId is null)
         {
-            throw new BadRequestException("VALIDATION_FAILED", "The request is invalid.");
+            throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
         if (scope == "school")
@@ -62,7 +62,7 @@ public sealed class MySchoolController(ISchoolService school, ISchoolActorFactor
                 && Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2).School != schoolId
             )
             {
-                throw SchoolErrors.Missing();
+                throw new NotFoundException(FailureReasons.NotFound);
             }
 
             return Ok(

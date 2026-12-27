@@ -24,7 +24,7 @@ public sealed class LearningCompletionClient(
             || uri.Scheme != "https"
         )
         {
-            throw SchoolErrors.Dependency();
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
         var proof = await transport.SendAsync<CompletionProof>(
@@ -44,7 +44,7 @@ public sealed class LearningCompletionClient(
             || proof.Kind != "CompletionReport"
         )
         {
-            throw SchoolErrors.Conflict("LEARNING_COMPLETION_NOT_READY");
+            throw new ConflictException(FailureReasons.LearningCompletionNotReady);
         }
 
         var now = clock.GetUtcNow();
