@@ -9,11 +9,13 @@ teaching progress.
 
 | Project | Responsibility |
 |---|---|
-| `Vairas.SchoolManagement` | HTTP API: controllers, `Configuration/Configure*`, security, dependency clients, workers |
-| `Vairas.SchoolManagement.Business` | Application services and ports |
-| `Vairas.SchoolManagement.Domain` | Entities and rules |
-| `Vairas.SchoolManagement.Persistence` | `SchoolDbContext`, migrations, store |
-| `Vairas.SchoolManagement.Tests` | NUnit tests (PostgreSQL via Testcontainers, in-process User Management) |
+| `Vairas.SchoolManagement` | HTTP API: `Controllers/<Subject>` with their requests and responses, `Configuration/`, `Middleware/`, `Security/`, typed clients of the owner services in `Integrations/`, `Workers/` |
+| `Vairas.SchoolManagement.Business` | Services by subject, commands, DTOs, repository interfaces, events |
+| `Vairas.SchoolManagement.Domain` | Entities with their state changes, rules, exceptions, the vocabulary of refusal reasons |
+| `Vairas.SchoolManagement.Persistence` | `SchoolDbContext`, entity configurations, repositories, unit of work, migrations |
+| `Vairas.SchoolManagement.Domain.Tests` | Unit tests of entities, rules and the reason vocabulary |
+| `Vairas.SchoolManagement.Business.Tests` | Unit tests of the services on Moq doubles; no Docker |
+| `Vairas.SchoolManagement.Tests` | The API on PostgreSQL (Testcontainers) with in-process Authentication and User Management, unit tests of API classes |
 
 ## Dependencies
 
@@ -22,7 +24,7 @@ Learning outbox and the `UserDeactivated` inbox. Local origin `https://localhost
 
 ## Essential configuration
 
-Options are bound and validated at startup (`Configuration/ConfigureOptions.cs`). Use `__` in environment variables.
+Options are bound and validated at startup (`Configuration/OptionsConfiguration.cs`). Use `__` in environment variables.
 
 | Section | Notes |
 |---|---|
@@ -46,9 +48,18 @@ in `database/`; migrations are applied by the migration role, never on startup.
 ## Tests
 
 ```powershell
-dotnet test Vairas.SchoolManagement.slnx        # Docker required for PostgreSQL tests
-./scripts/verify.ps1 -SkipIntegration           # unit tests with the coverage gate
+./scripts/verify.ps1 -SkipIntegration           # build, unit tests of three projects, 70 % coverage gates; no Docker
+./scripts/verify.ps1                            # the same and the PostgreSQL / HTTP tests (Docker)
 ```
+
+Domain is measured by `Domain.Tests` and Business by `Business.Tests`; each must reach 70 % of lines.
+
+## Refusals
+
+On `/api/v1` a refusal carries the code of its kind in `code` (`VALIDATION_FAILED`, `ACCESS_DENIED`, `NOT_FOUND`,
+`RESOURCE_CONFLICT`, `RESOURCE_GONE`, `BUSINESS_RULE_REJECTED`, `DEPENDENCY_UNAVAILABLE`), the stable code of what
+exactly was refused in `reason` and a sentence for a person in `title`. On `/internal/v1` `code` is the code of the
+reason itself. The reasons are listed in `Domain/Constants/FailureReasons.cs`.
 
 Contract notes: [CONTRACT-NOTES.md](CONTRACT-NOTES.md). API exports: `api/`. Extended notes, validation reports and
 evidence: `../../Documentation/Communication/Api/school-management.openapi.yaml` (published contract) and `../../Documentation/Database/school-management/` (database).

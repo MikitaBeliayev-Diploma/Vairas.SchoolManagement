@@ -1,46 +1,110 @@
 {
   "service": "Vairas.SchoolManagement",
-  "generated": "2026-11-25",
+  "generated": "2026-12-27",
   "tool": "coverlet (XPlat Code Coverage) via Backend/local/coverage.py",
   "filter": "TestCategory!=Broker (broker tests need the Service Bus emulator and run in local/test_all.py)",
   "threshold": 70,
   "thresholdMet": true,
   "total": {
-    "lines": 2643,
-    "covered": 2095,
-    "branches": 2244,
-    "branchesCovered": 1373,
-    "linePercent": 79.27,
-    "branchPercent": 61.19
+    "lines": 7322,
+    "covered": 5323,
+    "branches": 2564,
+    "branchesCovered": 1522,
+    "linePercent": 72.7,
+    "branchPercent": 59.36
   },
   "assemblies": {
     "Vairas.SchoolManagement": {
-      "lines": 879,
-      "covered": 504,
-      "branches": 626,
-      "branchesCovered": 216,
-      "linePercent": 57.34,
-      "branchPercent": 34.5
+      "lines": 2375,
+      "covered": 1176,
+      "branches": 704,
+      "branchesCovered": 249,
+      "linePercent": 49.52,
+      "branchPercent": 35.37
     },
     "Vairas.SchoolManagement.Business": {
-      "lines": 1402,
-      "covered": 1237,
-      "branches": 1526,
-      "branchesCovered": 1075,
-      "linePercent": 88.23,
-      "branchPercent": 70.45
+      "lines": 3524,
+      "covered": 2964,
+      "branches": 1768,
+      "branchesCovered": 1198,
+      "linePercent": 84.11,
+      "branchPercent": 67.76
     },
-    "Vairas.SchoolManagement.Persistance": {
-      "lines": 362,
-      "covered": 354,
-      "branches": 92,
-      "branchesCovered": 82,
-      "linePercent": 97.79,
-      "branchPercent": 89.13
+    "Vairas.SchoolManagement.Domain": {
+      "lines": 370,
+      "covered": 370,
+      "branches": 70,
+      "branchesCovered": 59,
+      "linePercent": 100.0,
+      "branchPercent": 84.29
+    },
+    "Vairas.SchoolManagement.Persistence": {
+      "lines": 1053,
+      "covered": 813,
+      "branches": 22,
+      "branchesCovered": 16,
+      "linePercent": 77.21,
+      "branchPercent": 72.73
     }
   },
   "files": {
-    "Vairas.SchoolManagement.Business/ISchoolService.cs": {
+    "Controllers/Assistant/AssistantAccessController.cs": {
+      "lines": 4,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Controllers/Documents/DocumentIntegrationController.cs": {
+      "lines": 4,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Controllers/Learning/LearningIntegrationController.cs": {
+      "lines": 7,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Controllers/MembershipReviews/MembershipReviewsController.cs": {
+      "lines": 42,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Controllers/Notifications/NotificationRecipientsController.cs": {
+      "lines": 4,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Controllers/Permissions/SchoolPermissionsController.cs": {
+      "lines": 70,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Controllers/Scheduling/SchedulingIntegrationController.cs": {
+      "lines": 20,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Integrations/IWorkloadTokenProvider.cs": {
       "lines": 3,
       "covered": 0,
       "branches": 0,
@@ -48,23 +112,63 @@
       "linePercent": 0.0,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Business/IUserActivity.cs": {
-      "lines": 1,
+    "Mappings/AssistantMappings.cs": {
+      "lines": 6,
       "covered": 0,
       "branches": 0,
       "branchesCovered": 0,
       "linePercent": 0.0,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Business/NotificationRecipientsService.cs": {
-      "lines": 30,
+    "Mappings/DocumentMappings.cs": {
+      "lines": 20,
       "covered": 0,
-      "branches": 38,
+      "branches": 0,
       "branchesCovered": 0,
       "linePercent": 0.0,
-      "branchPercent": 0.0
+      "branchPercent": 100.0
     },
-    "Security/LessonActions.cs": {
+    "Mappings/LearningMappings.cs": {
+      "lines": 52,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Mappings/MembershipReviewMappings.cs": {
+      "lines": 22,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Mappings/MySchoolMappings.cs": {
+      "lines": 3,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Mappings/NotificationMappings.cs": {
+      "lines": 6,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Mappings/SchedulingMappings.cs": {
+      "lines": 67,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
+    },
+    "Security/ConfirmedActions/LessonActions.cs": {
       "lines": 61,
       "covered": 0,
       "branches": 88,
@@ -72,527 +176,503 @@
       "linePercent": 0.0,
       "branchPercent": 0.0
     },
-    "Integrations/CoordinationQueue.cs": {
-      "lines": 5,
+    "Vairas.SchoolManagement.Business/Interfaces/IUserActivity.cs": {
+      "lines": 4,
       "covered": 0,
       "branches": 0,
       "branchesCovered": 0,
       "linePercent": 0.0,
       "branchPercent": 100.0
     },
-    "Controllers/AssistantAccessController.cs": {
-      "lines": 2,
+    "Vairas.SchoolManagement.Business/Services/NotificationRecipientsService.cs": {
+      "lines": 91,
       "covered": 0,
-      "branches": 0,
+      "branches": 66,
       "branchesCovered": 0,
       "linePercent": 0.0,
-      "branchPercent": 100.0
+      "branchPercent": 0.0
     },
-    "Controllers/DocumentIntegrationController.cs": {
-      "lines": 2,
-      "covered": 0,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 0.0,
-      "branchPercent": 100.0
-    },
-    "Controllers/LearningIntegrationController.cs": {
-      "lines": 3,
-      "covered": 0,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 0.0,
-      "branchPercent": 100.0
-    },
-    "Controllers/MembershipReviewsController.cs": {
-      "lines": 3,
-      "covered": 0,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 0.0,
-      "branchPercent": 100.0
-    },
-    "Controllers/NotificationRecipientsController.cs": {
-      "lines": 2,
-      "covered": 0,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 0.0,
-      "branchPercent": 100.0
-    },
-    "Controllers/SchedulingIntegrationController.cs": {
-      "lines": 5,
-      "covered": 0,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 0.0,
-      "branchPercent": 100.0
-    },
-    "Controllers/SchoolPermissionsController.cs": {
-      "lines": 6,
-      "covered": 0,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 0.0,
-      "branchPercent": 100.0
-    },
-    "Vairas.SchoolManagement.Persistance/DesignTimeFactory.cs": {
-      "lines": 1,
+    "Vairas.SchoolManagement.Persistence/DesignTimeFactory.cs": {
+      "lines": 10,
       "covered": 0,
       "branches": 2,
       "branchesCovered": 0,
       "linePercent": 0.0,
       "branchPercent": 0.0
     },
-    "Security/ReadPreviewDelegation.cs": {
-      "lines": 80,
-      "covered": 7,
-      "branches": 142,
-      "branchesCovered": 5,
-      "linePercent": 8.75,
-      "branchPercent": 3.52
+    "Vairas.SchoolManagement.Persistence/Repositories/LearningOutboxRepository.cs": {
+      "lines": 3,
+      "covered": 0,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 0.0,
+      "branchPercent": 100.0
     },
     "Integrations/SchoolSchedulingClient.cs": {
-      "lines": 20,
+      "lines": 88,
       "covered": 2,
-      "branches": 28,
+      "branches": 34,
       "branchesCovered": 0,
-      "linePercent": 10.0,
+      "linePercent": 2.27,
       "branchPercent": 0.0
-    },
-    "Integrations/LearningOutboxWorker.cs": {
-      "lines": 45,
-      "covered": 5,
-      "branches": 16,
-      "branchesCovered": 1,
-      "linePercent": 11.11,
-      "branchPercent": 6.25
     },
     "Integrations/LearningCompletionClient.cs": {
-      "lines": 7,
+      "lines": 30,
       "covered": 1,
       "branches": 20,
       "branchesCovered": 0,
-      "linePercent": 14.29,
+      "linePercent": 3.33,
       "branchPercent": 0.0
     },
-    "Controllers/MySchoolController.cs": {
-      "lines": 14,
-      "covered": 2,
-      "branches": 4,
+    "Vairas.SchoolManagement.Persistence/Repositories/EnrollmentRepository.cs": {
+      "lines": 40,
+      "covered": 3,
+      "branches": 0,
       "branchesCovered": 0,
-      "linePercent": 14.29,
-      "branchPercent": 0.0
+      "linePercent": 7.5,
+      "branchPercent": 100.0
     },
-    "Controllers/SchoolsController.cs": {
-      "lines": 68,
-      "covered": 15,
-      "branches": 24,
+    "Security/Delegation/ReadPreviewDelegation.cs": {
+      "lines": 83,
+      "covered": 7,
+      "branches": 156,
+      "branchesCovered": 5,
+      "linePercent": 8.43,
+      "branchPercent": 3.21
+    },
+    "Vairas.SchoolManagement.Persistence/Repositories/TrainingGroupRepository.cs": {
+      "lines": 98,
+      "covered": 9,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 9.18,
+      "branchPercent": 100.0
+    },
+    "Workers/LearningOutboxWorker.cs": {
+      "lines": 86,
+      "covered": 12,
+      "branches": 16,
+      "branchesCovered": 1,
+      "linePercent": 13.95,
+      "branchPercent": 6.25
+    },
+    "Controllers/Schools/SchoolsController.cs": {
+      "lines": 287,
+      "covered": 54,
+      "branches": 28,
       "branchesCovered": 2,
-      "linePercent": 22.06,
-      "branchPercent": 8.33
+      "linePercent": 18.82,
+      "branchPercent": 7.14
     },
-    "Integrations/SchoolCoordinationWorker.cs": {
-      "lines": 19,
-      "covered": 5,
+    "Vairas.SchoolManagement.Persistence/Repositories/MembershipReviewRepository.cs": {
+      "lines": 30,
+      "covered": 6,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 20.0,
+      "branchPercent": 100.0
+    },
+    "Workers/SchoolCoordinationWorker.cs": {
+      "lines": 44,
+      "covered": 11,
       "branches": 6,
       "branchesCovered": 1,
-      "linePercent": 26.32,
+      "linePercent": 25.0,
       "branchPercent": 16.67
     },
-    "Vairas.SchoolManagement.Business/SchoolService.WorkspaceDiscovery.cs": {
-      "lines": 46,
-      "covered": 17,
-      "branches": 38,
-      "branchesCovered": 10,
-      "linePercent": 36.96,
-      "branchPercent": 26.32
-    },
-    "Integrations/SchoolInboxWorker.cs": {
-      "lines": 53,
-      "covered": 20,
-      "branches": 36,
-      "branchesCovered": 19,
-      "linePercent": 37.74,
-      "branchPercent": 52.78
-    },
-    "Integrations/UserActivity.cs": {
-      "lines": 16,
-      "covered": 7,
-      "branches": 10,
-      "branchesCovered": 2,
-      "linePercent": 43.75,
-      "branchPercent": 20.0
-    },
-    "Vairas.SchoolManagement.Business/SchoolErrors.cs": {
-      "lines": 13,
-      "covered": 6,
-      "branches": 16,
+    "Controllers/MySchool/MySchoolController.cs": {
+      "lines": 58,
+      "covered": 19,
+      "branches": 24,
       "branchesCovered": 0,
-      "linePercent": 46.15,
+      "linePercent": 32.76,
       "branchPercent": 0.0
     },
-    "Vairas.SchoolManagement.Business/SchoolSchedulingService.Authorization.cs": {
-      "lines": 76,
-      "covered": 39,
-      "branches": 92,
-      "branchesCovered": 29,
-      "linePercent": 51.32,
-      "branchPercent": 31.52
-    },
-    "Controllers/InternalSchoolController.cs": {
-      "lines": 5,
-      "covered": 3,
+    "Vairas.SchoolManagement.Persistence/Repositories/OperationRepository.cs": {
+      "lines": 40,
+      "covered": 14,
       "branches": 0,
       "branchesCovered": 0,
-      "linePercent": 60.0,
+      "linePercent": 35.0,
       "branchPercent": 100.0
     },
-    "Configuration/Options/DependencyOptionsValidator.cs": {
-      "lines": 7,
-      "covered": 5,
-      "branches": 8,
-      "branchesCovered": 4,
-      "linePercent": 71.43,
-      "branchPercent": 50.0
+    "Workers/SchoolInboxWorker.cs": {
+      "lines": 142,
+      "covered": 56,
+      "branches": 36,
+      "branchesCovered": 19,
+      "linePercent": 39.44,
+      "branchPercent": 52.78
     },
-    "Vairas.SchoolManagement.Business/SchoolLearningService.cs": {
-      "lines": 63,
-      "covered": 48,
-      "branches": 132,
-      "branchesCovered": 73,
-      "linePercent": 76.19,
-      "branchPercent": 55.3
-    },
-    "Integrations/DependencyTransport.cs": {
-      "lines": 21,
+    "Vairas.SchoolManagement.Persistence/Repositories/MembershipRepository.cs": {
+      "lines": 43,
       "covered": 17,
-      "branches": 20,
-      "branchesCovered": 16,
-      "linePercent": 80.95,
-      "branchPercent": 80.0
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 39.53,
+      "branchPercent": 100.0
     },
     "Integrations/ServiceBusClients.cs": {
-      "lines": 6,
+      "lines": 11,
       "covered": 5,
       "branches": 0,
       "branchesCovered": 0,
-      "linePercent": 83.33,
+      "linePercent": 45.45,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Persistance/DatabaseExceptionTranslator.cs": {
-      "lines": 36,
-      "covered": 31,
-      "branches": 66,
-      "branchesCovered": 62,
-      "linePercent": 86.11,
-      "branchPercent": 93.94
+    "Controllers/Internal/InternalSchoolController.cs": {
+      "lines": 21,
+      "covered": 11,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 52.38,
+      "branchPercent": 100.0
     },
-    "Integrations/SchoolActorFactory.cs": {
-      "lines": 31,
-      "covered": 27,
-      "branches": 30,
-      "branchesCovered": 16,
-      "linePercent": 87.1,
-      "branchPercent": 53.33
-    },
-    "Integrations/WorkloadTokens.cs": {
-      "lines": 24,
-      "covered": 21,
-      "branches": 18,
-      "branchesCovered": 13,
-      "linePercent": 87.5,
-      "branchPercent": 72.22
-    },
-    "Configuration/ConfigureAuthentication.cs": {
-      "lines": 56,
-      "covered": 49,
-      "branches": 8,
-      "branchesCovered": 5,
-      "linePercent": 87.5,
-      "branchPercent": 62.5
-    },
-    "HealthChecks/DatabaseReadiness.cs": {
-      "lines": 18,
-      "covered": 16,
-      "branches": 4,
-      "branchesCovered": 3,
-      "linePercent": 88.89,
-      "branchPercent": 75.0
-    },
-    "Configuration/ConfigureTelemetry.cs": {
-      "lines": 9,
-      "covered": 8,
-      "branches": 2,
-      "branchesCovered": 1,
-      "linePercent": 88.89,
-      "branchPercent": 50.0
-    },
-    "Vairas.SchoolManagement.Business/SchoolService.Eligibility.cs": {
+    "Vairas.SchoolManagement.Business/Services/SchedulingReferenceService.cs": {
       "lines": 75,
-      "covered": 69,
-      "branches": 64,
-      "branchesCovered": 56,
-      "linePercent": 92.0,
-      "branchPercent": 87.5
+      "covered": 41,
+      "branches": 60,
+      "branchesCovered": 18,
+      "linePercent": 54.67,
+      "branchPercent": 30.0
     },
-    "Vairas.SchoolManagement.Business/SchoolSchedulingService.Coordination.cs": {
-      "lines": 291,
-      "covered": 274,
-      "branches": 460,
-      "branchesCovered": 330,
-      "linePercent": 94.16,
-      "branchPercent": 71.74
+    "Mappings/CommonMappings.cs": {
+      "lines": 47,
+      "covered": 29,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 61.7,
+      "branchPercent": 100.0
     },
-    "Security/EntryHandler.cs": {
-      "lines": 19,
-      "covered": 18,
-      "branches": 20,
-      "branchesCovered": 15,
-      "linePercent": 94.74,
-      "branchPercent": 75.0
+    "Vairas.SchoolManagement.Business/Services/SchedulingAuthorityService.cs": {
+      "lines": 226,
+      "covered": 145,
+      "branches": 102,
+      "branchesCovered": 50,
+      "linePercent": 64.16,
+      "branchPercent": 49.02
     },
-    "Vairas.SchoolManagement.Business/SchoolService.Invitations.cs": {
-      "lines": 267,
-      "covered": 253,
-      "branches": 200,
-      "branchesCovered": 164,
-      "linePercent": 94.76,
-      "branchPercent": 82.0
-    },
-    "Vairas.SchoolManagement.Persistance/SchoolStore.cs": {
-      "lines": 53,
-      "covered": 51,
-      "branches": 16,
-      "branchesCovered": 12,
-      "linePercent": 96.23,
-      "branchPercent": 75.0
-    },
-    "Middleware/ApiExceptionHandler.cs": {
-      "lines": 29,
-      "covered": 28,
-      "branches": 34,
-      "branchesCovered": 33,
-      "linePercent": 96.55,
-      "branchPercent": 97.06
-    },
-    "Vairas.SchoolManagement.Business/SchoolService.cs": {
-      "lines": 289,
-      "covered": 283,
-      "branches": 140,
-      "branchesCovered": 104,
-      "linePercent": 97.92,
-      "branchPercent": 74.29
-    },
-    "Vairas.SchoolManagement.Business/AssistantAccessService.cs": {
-      "lines": 19,
-      "covered": 19,
+    "Integrations/UserActivityClient.cs": {
+      "lines": 58,
+      "covered": 38,
       "branches": 12,
-      "branchesCovered": 8,
-      "linePercent": 100.0,
-      "branchPercent": 66.67
+      "branchesCovered": 4,
+      "linePercent": 65.52,
+      "branchPercent": 33.33
     },
-    "Vairas.SchoolManagement.Business/BadRequestException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Vairas.SchoolManagement.Business/BusinessException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Vairas.SchoolManagement.Business/ConflictException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Vairas.SchoolManagement.Business/CoordinationWire.cs": {
-      "lines": 3,
-      "covered": 3,
-      "branches": 2,
-      "branchesCovered": 1,
-      "linePercent": 100.0,
+    "Configuration/Options/DependencyOptionsValidator.cs": {
+      "lines": 12,
+      "covered": 8,
+      "branches": 8,
+      "branchesCovered": 4,
+      "linePercent": 66.67,
       "branchPercent": 50.0
     },
-    "Vairas.SchoolManagement.Business/ForbiddenException.cs": {
-      "lines": 1,
-      "covered": 1,
+    "Mappings/SchoolMappings.cs": {
+      "lines": 56,
+      "covered": 38,
       "branches": 0,
       "branchesCovered": 0,
-      "linePercent": 100.0,
+      "linePercent": 67.86,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Business/GoneException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
+    "Vairas.SchoolManagement.Business/Services/SchoolDirectoryService.cs": {
+      "lines": 54,
+      "covered": 37,
+      "branches": 12,
+      "branchesCovered": 5,
+      "linePercent": 68.52,
+      "branchPercent": 41.67
     },
-    "Vairas.SchoolManagement.Business/InvalidFieldsException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Vairas.SchoolManagement.Business/NotFoundException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Vairas.SchoolManagement.Business/SchoolDocumentService.cs": {
-      "lines": 28,
-      "covered": 28,
-      "branches": 44,
-      "branchesCovered": 37,
-      "linePercent": 100.0,
-      "branchPercent": 84.09
-    },
-    "Vairas.SchoolManagement.Business/SchoolRules.cs": {
+    "Mappings/InternalMappings.cs": {
       "lines": 70,
-      "covered": 70,
-      "branches": 78,
-      "branchesCovered": 70,
-      "linePercent": 100.0,
-      "branchPercent": 89.74
-    },
-    "Vairas.SchoolManagement.Business/SchoolSchedulingService.LearningEvents.cs": {
-      "lines": 19,
-      "covered": 19,
-      "branches": 64,
-      "branchesCovered": 61,
-      "linePercent": 100.0,
-      "branchPercent": 95.31
-    },
-    "Vairas.SchoolManagement.Business/SchoolService.MembershipReviews.cs": {
-      "lines": 60,
-      "covered": 60,
-      "branches": 60,
-      "branchesCovered": 50,
-      "linePercent": 100.0,
-      "branchPercent": 83.33
-    },
-    "Vairas.SchoolManagement.Business/SchoolService.VehicleAuthorityService.cs": {
-      "lines": 39,
-      "covered": 39,
-      "branches": 86,
-      "branchesCovered": 82,
-      "linePercent": 100.0,
-      "branchPercent": 95.35
-    },
-    "Vairas.SchoolManagement.Business/ServiceUnavailableException.cs": {
-      "lines": 1,
-      "covered": 1,
+      "covered": 48,
       "branches": 0,
       "branchesCovered": 0,
-      "linePercent": 100.0,
+      "linePercent": 68.57,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Business/UnauthorizedException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
+    "Vairas.SchoolManagement.Business/Services/SchoolLearningService.cs": {
+      "lines": 180,
+      "covered": 124,
+      "branches": 160,
+      "branchesCovered": 90,
+      "linePercent": 68.89,
+      "branchPercent": 56.25
     },
-    "Vairas.SchoolManagement.Business/UnprocessableEntityException.cs": {
-      "lines": 1,
-      "covered": 1,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
+    "Vairas.SchoolManagement.Business/Services/SchoolChangeValidator.cs": {
+      "lines": 161,
+      "covered": 115,
+      "branches": 144,
+      "branchesCovered": 87,
+      "linePercent": 71.43,
+      "branchPercent": 60.42
     },
-    "Program.cs": {
-      "lines": 27,
-      "covered": 27,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Middleware/CorrelationMiddleware.cs": {
-      "lines": 10,
-      "covered": 10,
-      "branches": 10,
-      "branchesCovered": 10,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Middleware/Problems.cs": {
-      "lines": 8,
-      "covered": 8,
+    "Vairas.SchoolManagement.Persistence/DataAccess/SchoolDbContext.cs": {
+      "lines": 32,
+      "covered": 23,
       "branches": 4,
       "branchesCovered": 4,
-      "linePercent": 100.0,
+      "linePercent": 71.88,
       "branchPercent": 100.0
     },
-    "Middleware/RequestLoggingMiddleware.cs": {
-      "lines": 9,
+    "Vairas.SchoolManagement.Business/Services/InvitationAcceptanceService.cs": {
+      "lines": 150,
+      "covered": 115,
+      "branches": 50,
+      "branchesCovered": 33,
+      "linePercent": 76.67,
+      "branchPercent": 66.0
+    },
+    "Vairas.SchoolManagement.Business/Services/SchedulingTransitionBuilder.cs": {
+      "lines": 163,
+      "covered": 128,
+      "branches": 104,
+      "branchesCovered": 83,
+      "linePercent": 78.53,
+      "branchPercent": 79.81
+    },
+    "Vairas.SchoolManagement.Business/Services/SchoolChangeCoordinator.cs": {
+      "lines": 213,
+      "covered": 173,
+      "branches": 92,
+      "branchesCovered": 57,
+      "linePercent": 81.22,
+      "branchPercent": 61.96
+    },
+    "Configuration/AuthenticationConfiguration.cs": {
+      "lines": 80,
+      "covered": 65,
+      "branches": 8,
+      "branchesCovered": 5,
+      "linePercent": 81.25,
+      "branchPercent": 62.5
+    },
+    "Vairas.SchoolManagement.Business/Services/SchoolAdmission.cs": {
+      "lines": 98,
+      "covered": 80,
+      "branches": 70,
+      "branchesCovered": 46,
+      "linePercent": 81.63,
+      "branchPercent": 65.71
+    },
+    "Vairas.SchoolManagement.Business/Services/IdentityHoldGuard.cs": {
+      "lines": 11,
       "covered": 9,
       "branches": 4,
-      "branchesCovered": 2,
-      "linePercent": 100.0,
-      "branchPercent": 50.0
+      "branchesCovered": 3,
+      "linePercent": 81.82,
+      "branchPercent": 75.0
     },
-    "Integrations/DependencyCorrelationHandler.cs": {
-      "lines": 7,
-      "covered": 7,
-      "branches": 2,
-      "branchesCovered": 2,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Controllers/InvitationsController.cs": {
-      "lines": 9,
-      "covered": 9,
+    "Configuration/TelemetryConfiguration.cs": {
+      "lines": 18,
+      "covered": 15,
       "branches": 2,
       "branchesCovered": 1,
-      "linePercent": 100.0,
+      "linePercent": 83.33,
       "branchPercent": 50.0
     },
-    "Configuration/ApiDocumentTransformer.cs": {
-      "lines": 44,
-      "covered": 44,
-      "branches": 46,
-      "branchesCovered": 43,
-      "linePercent": 100.0,
-      "branchPercent": 93.48
+    "Integrations/WorkloadTokenProvider.cs": {
+      "lines": 54,
+      "covered": 45,
+      "branches": 18,
+      "branchesCovered": 13,
+      "linePercent": 83.33,
+      "branchPercent": 72.22
     },
-    "Configuration/ConfigureAuthorization.cs": {
-      "lines": 11,
-      "covered": 11,
+    "Configuration/ExceptionHandlingConfiguration.cs": {
+      "lines": 31,
+      "covered": 26,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 83.87,
+      "branchPercent": 100.0
+    },
+    "Integrations/DependencyClient.cs": {
+      "lines": 45,
+      "covered": 38,
+      "branches": 22,
+      "branchesCovered": 18,
+      "linePercent": 84.44,
+      "branchPercent": 81.82
+    },
+    "Vairas.SchoolManagement.Persistence/UnitOfWork.cs": {
+      "lines": 45,
+      "covered": 39,
+      "branches": 6,
+      "branchesCovered": 6,
+      "linePercent": 86.67,
+      "branchPercent": 100.0
+    },
+    "Security/Actors/SchoolActorFactory.cs": {
+      "lines": 61,
+      "covered": 53,
+      "branches": 30,
+      "branchesCovered": 16,
+      "linePercent": 86.89,
+      "branchPercent": 53.33
+    },
+    "Vairas.SchoolManagement.Persistence/Repositories/InvitationRepository.cs": {
+      "lines": 55,
+      "covered": 48,
+      "branches": 10,
+      "branchesCovered": 6,
+      "linePercent": 87.27,
+      "branchPercent": 60.0
+    },
+    "Vairas.SchoolManagement.Business/Services/SchoolChangeService.cs": {
+      "lines": 211,
+      "covered": 186,
+      "branches": 106,
+      "branchesCovered": 76,
+      "linePercent": 88.15,
+      "branchPercent": 71.7
+    },
+    "Vairas.SchoolManagement.Persistence/Repositories/SchoolRepository.cs": {
+      "lines": 26,
+      "covered": 23,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 88.46,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Services/SchedulingEligibilityService.cs": {
+      "lines": 128,
+      "covered": 116,
+      "branches": 74,
+      "branchesCovered": 64,
+      "linePercent": 90.62,
+      "branchPercent": 86.49
+    },
+    "Vairas.SchoolManagement.Business/Services/SchoolChangeApplier.cs": {
+      "lines": 255,
+      "covered": 235,
+      "branches": 90,
+      "branchesCovered": 56,
+      "linePercent": 92.16,
+      "branchPercent": 62.22
+    },
+    "Utils/ExceptionExtensions.cs": {
+      "lines": 28,
+      "covered": 26,
+      "branches": 32,
+      "branchesCovered": 30,
+      "linePercent": 92.86,
+      "branchPercent": 93.75
+    },
+    "Vairas.SchoolManagement.Business/Services/SchoolProvisioningService.cs": {
+      "lines": 76,
+      "covered": 71,
+      "branches": 44,
+      "branchesCovered": 37,
+      "linePercent": 93.42,
+      "branchPercent": 84.09
+    },
+    "Security/Authorization/SchoolEntryAuthorizationHandler.cs": {
+      "lines": 31,
+      "covered": 29,
+      "branches": 20,
+      "branchesCovered": 15,
+      "linePercent": 93.55,
+      "branchPercent": 75.0
+    },
+    "Vairas.SchoolManagement.Business/Services/LearningEventWriter.cs": {
+      "lines": 178,
+      "covered": 168,
+      "branches": 80,
+      "branchesCovered": 75,
+      "linePercent": 94.38,
+      "branchPercent": 93.75
+    },
+    "Vairas.SchoolManagement.Business/Services/EnrollmentService.cs": {
+      "lines": 107,
+      "covered": 102,
+      "branches": 60,
+      "branchesCovered": 40,
+      "linePercent": 95.33,
+      "branchPercent": 66.67
+    },
+    "Vairas.SchoolManagement.Business/Services/MembershipReviewService.cs": {
+      "lines": 87,
+      "covered": 83,
+      "branches": 36,
+      "branchesCovered": 28,
+      "linePercent": 95.4,
+      "branchPercent": 77.78
+    },
+    "Vairas.SchoolManagement.Business/Services/VehicleAuthorityService.cs": {
+      "lines": 89,
+      "covered": 85,
+      "branches": 86,
+      "branchesCovered": 76,
+      "linePercent": 95.51,
+      "branchPercent": 88.37
+    },
+    "Controllers/Invitations/InvitationsController.cs": {
+      "lines": 67,
+      "covered": 64,
+      "branches": 2,
+      "branchesCovered": 1,
+      "linePercent": 95.52,
+      "branchPercent": 50.0
+    },
+    "Vairas.SchoolManagement.Business/Services/InvitationService.cs": {
+      "lines": 232,
+      "covered": 223,
+      "branches": 82,
+      "branchesCovered": 71,
+      "linePercent": 96.12,
+      "branchPercent": 86.59
+    },
+    "Vairas.SchoolManagement.Business/Services/AssistantAccessService.cs": {
+      "lines": 52,
+      "covered": 50,
+      "branches": 14,
+      "branchesCovered": 10,
+      "linePercent": 96.15,
+      "branchPercent": 71.43
+    },
+    "Vairas.SchoolManagement.Business/Services/SchoolService.cs": {
+      "lines": 93,
+      "covered": 90,
+      "branches": 18,
+      "branchesCovered": 12,
+      "linePercent": 96.77,
+      "branchPercent": 66.67
+    },
+    "Vairas.SchoolManagement.Business/Services/UserDeactivationService.cs": {
+      "lines": 101,
+      "covered": 99,
+      "branches": 42,
+      "branchesCovered": 35,
+      "linePercent": 98.02,
+      "branchPercent": 83.33
+    },
+    "Configuration/ApiDocumentTransformer.cs": {
+      "lines": 151,
+      "covered": 151,
+      "branches": 56,
+      "branchesCovered": 52,
+      "linePercent": 100.0,
+      "branchPercent": 92.86
+    },
+    "Configuration/AuthorizationConfiguration.cs": {
+      "lines": 14,
+      "covered": 14,
       "branches": 2,
       "branchesCovered": 2,
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
-    "Configuration/ConfigureDatabase.cs": {
-      "lines": 6,
-      "covered": 6,
+    "Configuration/HealthChecksConfiguration.cs": {
+      "lines": 35,
+      "covered": 35,
       "branches": 0,
       "branchesCovered": 0,
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
-    "Configuration/ConfigureDependencyInjection.cs": {
+    "Configuration/HttpClientsConfiguration.cs": {
       "lines": 13,
       "covered": 13,
       "branches": 0,
@@ -600,63 +680,7 @@
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
-    "Configuration/ConfigureExceptionHandling.cs": {
-      "lines": 12,
-      "covered": 12,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Configuration/ConfigureHealthChecks.cs": {
-      "lines": 9,
-      "covered": 9,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Configuration/ConfigureHttpClients.cs": {
-      "lines": 12,
-      "covered": 12,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Configuration/ConfigureJsonSerialization.cs": {
-      "lines": 14,
-      "covered": 14,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Configuration/ConfigureLogging.cs": {
-      "lines": 5,
-      "covered": 5,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Configuration/ConfigureMessageBroker.cs": {
-      "lines": 7,
-      "covered": 7,
-      "branches": 0,
-      "branchesCovered": 0,
-      "linePercent": 100.0,
-      "branchPercent": 100.0
-    },
-    "Configuration/ConfigureOpenApi.cs": {
-      "lines": 6,
-      "covered": 6,
-      "branches": 4,
-      "branchesCovered": 3,
-      "linePercent": 100.0,
-      "branchPercent": 75.0
-    },
-    "Configuration/ConfigureOptions.cs": {
+    "Configuration/JsonSerializationConfiguration.cs": {
       "lines": 17,
       "covered": 17,
       "branches": 0,
@@ -664,63 +688,95 @@
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
+    "Configuration/LoggingConfiguration.cs": {
+      "lines": 5,
+      "covered": 5,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Configuration/OpenApiConfiguration.cs": {
+      "lines": 10,
+      "covered": 10,
+      "branches": 4,
+      "branchesCovered": 3,
+      "linePercent": 100.0,
+      "branchPercent": 75.0
+    },
     "Configuration/Options/AllowedHostsValidator.cs": {
-      "lines": 3,
-      "covered": 3,
+      "lines": 8,
+      "covered": 8,
       "branches": 14,
       "branchesCovered": 3,
       "linePercent": 100.0,
       "branchPercent": 21.43
     },
     "Configuration/Options/DatabaseOptionsValidator.cs": {
-      "lines": 3,
-      "covered": 3,
+      "lines": 5,
+      "covered": 5,
       "branches": 2,
       "branchesCovered": 1,
       "linePercent": 100.0,
       "branchPercent": 50.0
     },
     "Configuration/Options/JwtOptionsValidator.cs": {
-      "lines": 3,
-      "covered": 3,
+      "lines": 7,
+      "covered": 7,
       "branches": 4,
       "branchesCovered": 2,
       "linePercent": 100.0,
       "branchPercent": 50.0
     },
     "Configuration/Options/OriginValidation.cs": {
-      "lines": 2,
-      "covered": 2,
+      "lines": 7,
+      "covered": 7,
       "branches": 8,
       "branchesCovered": 4,
       "linePercent": 100.0,
       "branchPercent": 50.0
     },
     "Configuration/Options/SchoolAccessOptionsValidator.cs": {
-      "lines": 3,
-      "covered": 3,
+      "lines": 5,
+      "covered": 5,
       "branches": 2,
       "branchesCovered": 1,
       "linePercent": 100.0,
       "branchPercent": 50.0
     },
     "Configuration/Options/SchoolInboxOptionsValidator.cs": {
-      "lines": 3,
-      "covered": 3,
+      "lines": 5,
+      "covered": 5,
       "branches": 4,
       "branchesCovered": 2,
       "linePercent": 100.0,
       "branchPercent": 50.0
     },
-    "Vairas.SchoolManagement.Persistance/PersistenceFailureException.cs": {
-      "lines": 1,
-      "covered": 1,
+    "Configuration/OptionsConfiguration.cs": {
+      "lines": 20,
+      "covered": 20,
       "branches": 0,
       "branchesCovered": 0,
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Persistance/SchoolDatabase.cs": {
+    "Configuration/WorkersConfiguration.cs": {
+      "lines": 7,
+      "covered": 7,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Constants/AuthorizationPolicies.cs": {
+      "lines": 13,
+      "covered": 13,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "DependencyInjection.cs": {
       "lines": 15,
       "covered": 15,
       "branches": 0,
@@ -728,17 +784,537 @@
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Persistance/SchoolDbContext.cs": {
-      "lines": 16,
-      "covered": 16,
+    "Integrations/DependencyCorrelationHandler.cs": {
+      "lines": 12,
+      "covered": 12,
+      "branches": 2,
+      "branchesCovered": 2,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Mappings/InvitationMappings.cs": {
+      "lines": 19,
+      "covered": 19,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Middleware/ApiExceptionHandler.cs": {
+      "lines": 30,
+      "covered": 30,
+      "branches": 18,
+      "branchesCovered": 18,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Middleware/CorrelationMiddleware.cs": {
+      "lines": 18,
+      "covered": 18,
+      "branches": 16,
+      "branchesCovered": 16,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Middleware/ReadPreviewDelegationMiddleware.cs": {
+      "lines": 3,
+      "covered": 3,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Middleware/RequestLoggingMiddleware.cs": {
+      "lines": 11,
+      "covered": 11,
+      "branches": 4,
+      "branchesCovered": 2,
+      "linePercent": 100.0,
+      "branchPercent": 50.0
+    },
+    "Program.cs": {
+      "lines": 18,
+      "covered": 18,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Utils/HttpContextExtensions.cs": {
+      "lines": 28,
+      "covered": 28,
+      "branches": 6,
+      "branchesCovered": 6,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/DependencyInjection.cs": {
+      "lines": 31,
+      "covered": 31,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Mappings/BranchMappings.cs": {
+      "lines": 13,
+      "covered": 13,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Mappings/SchoolCoordinationMappings.cs": {
+      "lines": 11,
+      "covered": 11,
+      "branches": 6,
+      "branchesCovered": 6,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Mappings/SchoolInvitationMappings.cs": {
+      "lines": 24,
+      "covered": 24,
+      "branches": 8,
+      "branchesCovered": 7,
+      "linePercent": 100.0,
+      "branchPercent": 87.5
+    },
+    "Vairas.SchoolManagement.Business/Mappings/StudentEnrollmentMappings.cs": {
+      "lines": 12,
+      "covered": 12,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Mappings/TrainingGroupMappings.cs": {
+      "lines": 13,
+      "covered": 13,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Options/SchoolAccessOptions.cs": {
+      "lines": 3,
+      "covered": 3,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Services/BranchService.cs": {
+      "lines": 89,
+      "covered": 89,
+      "branches": 30,
+      "branchesCovered": 29,
+      "linePercent": 100.0,
+      "branchPercent": 96.67
+    },
+    "Vairas.SchoolManagement.Business/Services/CommandRules.cs": {
+      "lines": 23,
+      "covered": 23,
+      "branches": 2,
+      "branchesCovered": 2,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Services/CoordinationWire.cs": {
+      "lines": 11,
+      "covered": 11,
+      "branches": 2,
+      "branchesCovered": 1,
+      "linePercent": 100.0,
+      "branchPercent": 50.0
+    },
+    "Vairas.SchoolManagement.Business/Services/OperationJournal.cs": {
+      "lines": 36,
+      "covered": 36,
+      "branches": 2,
+      "branchesCovered": 2,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Business/Services/PlanningInputsService.cs": {
+      "lines": 29,
+      "covered": 29,
       "branches": 8,
       "branchesCovered": 8,
       "linePercent": 100.0,
       "branchPercent": 100.0
     },
-    "Vairas.SchoolManagement.Persistance/SchoolModel.cs": {
-      "lines": 240,
-      "covered": 240,
+    "Vairas.SchoolManagement.Business/Services/SchoolDocumentService.cs": {
+      "lines": 62,
+      "covered": 62,
+      "branches": 50,
+      "branchesCovered": 41,
+      "linePercent": 100.0,
+      "branchPercent": 82.0
+    },
+    "Vairas.SchoolManagement.Business/Services/TrainingGroupService.cs": {
+      "lines": 132,
+      "covered": 132,
+      "branches": 64,
+      "branchesCovered": 50,
+      "linePercent": 100.0,
+      "branchPercent": 78.12
+    },
+    "Vairas.SchoolManagement.Domain/Constants/FailureReasons.cs": {
+      "lines": 130,
+      "covered": 130,
+      "branches": 2,
+      "branchesCovered": 2,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Constants/MembershipReviewReasons.cs": {
+      "lines": 6,
+      "covered": 6,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/Branch.cs": {
+      "lines": 14,
+      "covered": 14,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/MembershipPermissionGrant.cs": {
+      "lines": 4,
+      "covered": 4,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/MembershipReview.cs": {
+      "lines": 5,
+      "covered": 5,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/School.cs": {
+      "lines": 12,
+      "covered": 12,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/SchoolCoordination.cs": {
+      "lines": 16,
+      "covered": 16,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/SchoolInvitation.cs": {
+      "lines": 14,
+      "covered": 14,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/SchoolMembership.cs": {
+      "lines": 5,
+      "covered": 5,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/SchoolOperation.cs": {
+      "lines": 18,
+      "covered": 18,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/StudentEnrollment.cs": {
+      "lines": 11,
+      "covered": 11,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/StudentGroupMembership.cs": {
+      "lines": 5,
+      "covered": 5,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/TeacherGroupAssignment.cs": {
+      "lines": 5,
+      "covered": 5,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Entities/TrainingGroup.cs": {
+      "lines": 14,
+      "covered": 14,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/BadRequestException.cs": {
+      "lines": 2,
+      "covered": 2,
+      "branches": 2,
+      "branchesCovered": 2,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/ConflictException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/ForbiddenException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/GoneException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/NotFoundException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/ServiceUnavailableException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/UnauthorizedException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/UnprocessableEntityException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Exceptions/VairasBaseException.cs": {
+      "lines": 1,
+      "covered": 1,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Domain/Rules/SchoolRules.cs": {
+      "lines": 101,
+      "covered": 101,
+      "branches": 66,
+      "branchesCovered": 55,
+      "linePercent": 100.0,
+      "branchPercent": 83.33
+    },
+    "Vairas.SchoolManagement.Persistence/DependencyInjection.cs": {
+      "lines": 16,
+      "covered": 16,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/BranchConfiguration.cs": {
+      "lines": 26,
+      "covered": 26,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/EnrollmentStatusHistoryConfiguration.cs": {
+      "lines": 52,
+      "covered": 52,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/GroupRosterMemberConfiguration.cs": {
+      "lines": 57,
+      "covered": 57,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/GroupRosterRevisionConfiguration.cs": {
+      "lines": 28,
+      "covered": 28,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/MembershipPermissionGrantConfiguration.cs": {
+      "lines": 34,
+      "covered": 34,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/MembershipReviewConfiguration.cs": {
+      "lines": 16,
+      "covered": 16,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolConfiguration.cs": {
+      "lines": 11,
+      "covered": 11,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolCoordinationConfiguration.cs": {
+      "lines": 3,
+      "covered": 3,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolIntegrationInboxConfiguration.cs": {
+      "lines": 7,
+      "covered": 7,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolInvitationConfiguration.cs": {
+      "lines": 102,
+      "covered": 102,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolLearningOutboxConfiguration.cs": {
+      "lines": 4,
+      "covered": 4,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolMembershipConfiguration.cs": {
+      "lines": 26,
+      "covered": 26,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/SchoolOperationConfiguration.cs": {
+      "lines": 78,
+      "covered": 78,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/StudentEnrollmentConfiguration.cs": {
+      "lines": 43,
+      "covered": 43,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/StudentGroupMembershipConfiguration.cs": {
+      "lines": 36,
+      "covered": 36,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/TeacherGroupAssignmentConfiguration.cs": {
+      "lines": 29,
+      "covered": 29,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/EntityTypeConfigurations/TrainingGroupConfiguration.cs": {
+      "lines": 41,
+      "covered": 41,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/Repositories/IntegrationInboxRepository.cs": {
+      "lines": 6,
+      "covered": 6,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/SchoolDatabase.cs": {
+      "lines": 7,
+      "covered": 7,
+      "branches": 0,
+      "branchesCovered": 0,
+      "linePercent": 100.0,
+      "branchPercent": 100.0
+    },
+    "Vairas.SchoolManagement.Persistence/UnitOfWorkTransaction.cs": {
+      "lines": 9,
+      "covered": 9,
       "branches": 0,
       "branchesCovered": 0,
       "linePercent": 100.0,
