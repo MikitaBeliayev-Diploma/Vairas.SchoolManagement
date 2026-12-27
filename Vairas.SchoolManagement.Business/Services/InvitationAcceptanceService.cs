@@ -59,7 +59,7 @@ public sealed class InvitationAcceptanceService(
         var result = await coordination!.ChangeAsync(
             school,
             operation,
-            new("AcceptInvitation", id, request.ExpectedRevision),
+            new(SchoolChangeKinds.AcceptInvitation, id, request.ExpectedRevision),
             actor,
             ct
         );
@@ -71,9 +71,11 @@ public sealed class InvitationAcceptanceService(
             school,
             id,
             invitation.Revision,
-            result.State == "Committed" ? OperationStatus.Committed : OperationStatus.ReconciliationPending,
+            result.State == CoordinationStates.Committed
+                ? OperationStatus.Committed
+                : OperationStatus.ReconciliationPending,
             result.State,
-            result.State == "Committed",
+            result.State == CoordinationStates.Committed,
             invitation.ResultMembershipId,
             invitation.ResultEnrollmentId
         );

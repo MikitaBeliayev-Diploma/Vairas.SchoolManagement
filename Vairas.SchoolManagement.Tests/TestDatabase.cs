@@ -30,6 +30,9 @@ public sealed class TestDatabase
     public List<(Guid School, int Take, int Returned)> InvitationPages { get; } = [];
     public int Commits { get; private set; }
 
+    /// <summary>For a test that calls a step of a change directly and has to open the transaction the step runs in.</summary>
+    public IUnitOfWork UnitOfWork => unitOfWork.Object;
+
     /// <summary>Runs when a transaction is opened, before it reads anything.</summary>
     public Action? OnOpen { get; set; }
 

@@ -91,14 +91,14 @@ public sealed class SchedulingAuthorityService(
         SchoolRules.Interval(lesson.StartsAt, lesson.EndsAt);
         var started = clock.GetUtcNow();
         await activity.RequireActiveAsync(value.ActorUserId, ct);
-        var teacher = await activity.BindingAsync("Teacher", lesson.TeacherId, ct);
+        var teacher = await activity.BindingAsync(ProfileKinds.Teacher, lesson.TeacherId, ct);
         if (!teacher.Active)
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
         ProfileBinding? student = lesson.StudentId is Guid studentId
-            ? await activity.BindingAsync("Student", studentId, ct)
+            ? await activity.BindingAsync(ProfileKinds.Student, studentId, ct)
             : null;
         await using var transaction = await unitOfWork.BeginTransactionAsync(lesson.SchoolId, false, ct);
         var (school, roles, admin) = await ReadScopeAsync(lesson.SchoolId, value.ActorUserId, ct);
@@ -290,7 +290,7 @@ public sealed class SchedulingAuthorityService(
         var isParticipant = false;
         foreach (var participant in participants)
         {
-            var binding = await activity.BindingAsync("Student", participant.StudentId, ct);
+            var binding = await activity.BindingAsync(ProfileKinds.Student, participant.StudentId, ct);
             if (!binding.Active)
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);

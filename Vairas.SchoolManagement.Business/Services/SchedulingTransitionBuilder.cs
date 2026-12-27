@@ -23,40 +23,46 @@ public sealed class SchedulingTransitionBuilder(
     {
         var kind = request.Kind switch
         {
-            "AssignGroup" or "RemoveGroup" => "Group",
-            "SchoolStatus" => "School",
-            "BranchStatus" => "Branch",
-            "EndEnrollment" => "Enrollment",
-            "EndMembership" => "Membership",
-            "AssignTeacher" => "Group",
+            SchoolChangeKinds.AssignGroup or SchoolChangeKinds.RemoveGroup => "Group",
+            SchoolChangeKinds.SchoolStatus => "School",
+            SchoolChangeKinds.BranchStatus => "Branch",
+            SchoolChangeKinds.EndEnrollment => "Enrollment",
+            SchoolChangeKinds.EndMembership => "Membership",
+            SchoolChangeKinds.AssignTeacher => "Group",
             _ => "Membership",
         };
         var target = request.GroupId ?? request.TargetId;
         var reduces =
-            request.Kind is "EndEnrollment" or "EndMembership" or "AssignTeacher"
-            || request.Kind is "SchoolStatus" or "BranchStatus" && request.Status == "Inactive";
-        SchedulingRosterChange[] rosters = request.Kind is "AssignGroup" or "RemoveGroup"
+            request.Kind
+                is SchoolChangeKinds.EndEnrollment
+                    or SchoolChangeKinds.EndMembership
+                    or SchoolChangeKinds.AssignTeacher
+            || request.Kind is SchoolChangeKinds.SchoolStatus or SchoolChangeKinds.BranchStatus
+                && request.Status == "Inactive";
+        SchedulingRosterChange[] rosters = request.Kind
+            is SchoolChangeKinds.AssignGroup
+                or SchoolChangeKinds.RemoveGroup
             ? await RostersOfPlannedLessonsAsync(coordination, request, target, ct)
             : [];
         string? resourceKind = null;
         Guid? resourceId = null;
-        if (request.Kind == "EndEnrollment")
+        if (request.Kind == SchoolChangeKinds.EndEnrollment)
         {
             resourceKind = "Student";
             resourceId = await StudentOfEnrollmentAsync(coordination.SchoolId, request.TargetId, ct);
         }
-        else if (request.Kind == "EndMembership" && request.TeacherId is Guid teacherId)
+        else if (request.Kind == SchoolChangeKinds.EndMembership && request.TeacherId is Guid teacherId)
         {
             resourceKind = "Instructor";
             resourceId = teacherId;
         }
-        else if (request.Kind == "EndMembership" && request.StudentId is Guid studentId)
+        else if (request.Kind == SchoolChangeKinds.EndMembership && request.StudentId is Guid studentId)
         {
             resourceKind = "Student";
             resourceId = studentId;
         }
         else if (
-            request.Kind == "EndMembership"
+            request.Kind == SchoolChangeKinds.EndMembership
             && await RoleOfMembershipAsync(coordination.SchoolId, request.TargetId, ct) != SchoolRole.Administrator
         )
         {
@@ -158,7 +164,7 @@ public sealed class SchedulingTransitionBuilder(
                 .Where(e => SchoolRules.Covers(e.StartedAt, e.EndedAt, lesson.StartsAt, lesson.EndsAt))
                 .Select(e => new SchedulingParticipantDto(e.EnrollmentId, e.StudentId))
                 .ToList();
-            if (request.Kind == "AssignGroup")
+            if (request.Kind == SchoolChangeKinds.AssignGroup)
             {
                 var added = enrollments.Single(e => e.EnrollmentId == request.TargetId);
                 participants.Add(new(added.EnrollmentId, added.StudentId));

@@ -34,7 +34,9 @@ public sealed class OperationRepository(SchoolDbContext db) : IOperationReposito
     {
         return db.OfSchool<SchoolCoordination>()
             .SingleOrDefaultAsync(
-                x => x.AfterRevision == schoolRevision && (x.State == "LocalApplied" || x.State == "Committed"),
+                x =>
+                    x.AfterRevision == schoolRevision
+                    && (x.State == CoordinationStates.LocalApplied || x.State == CoordinationStates.Committed),
                 ct
             );
     }

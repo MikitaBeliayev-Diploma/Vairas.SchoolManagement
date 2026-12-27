@@ -10,7 +10,7 @@ public static class SchoolCoordinationMappings
             coordination.SchoolId,
             coordination.State,
             coordination.ResultId,
-            coordination.State is "LocalApplied" or "Committed"
+            coordination.State is CoordinationStates.LocalApplied or CoordinationStates.Committed
                 ? coordination.AfterRevision
                 : coordination.BeforeRevision
         );

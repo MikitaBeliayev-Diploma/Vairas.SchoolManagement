@@ -58,7 +58,7 @@ public sealed class SchedulingReferenceService(
             var ever = memberships.Select(x => x.UserId).ToHashSet();
             foreach (var teacher in teachers.Distinct())
             {
-                var binding = await activity.BindingAsync("Teacher", teacher, ct);
+                var binding = await activity.BindingAsync(ProfileKinds.Teacher, teacher, ct);
                 if (!ever.Contains(binding.UserId))
                 {
                     throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -96,7 +96,7 @@ public sealed class SchedulingReferenceService(
         };
         if (request.ScopeKind == "Instructor" && request.ScopeResourceId is Guid teacher)
         {
-            var binding = await activity.BindingAsync("Teacher", teacher, ct);
+            var binding = await activity.BindingAsync(ProfileKinds.Teacher, teacher, ct);
             known =
                 binding.Active
                 && (await membershipRepository.ListOfUserInRoleAsync(binding.UserId, SchoolRole.Teacher, ct)).Any(x =>

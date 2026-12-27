@@ -21,7 +21,7 @@ public sealed class SchoolPermissionsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("GrantPermission", membershipId, Permission: request.Permission),
+                    new(SchoolChangeKinds.GrantPermission, membershipId, Permission: request.Permission),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -44,7 +44,7 @@ public sealed class SchoolPermissionsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("RevokePermission", grantId, Reason: request.Reason),
+                    new(SchoolChangeKinds.RevokePermission, grantId, Reason: request.Reason),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -99,7 +99,12 @@ public sealed class SchoolPermissionsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("RemoveGroup", enrollmentId, request.ExpectedRevision, GroupId: request.GroupId),
+                    new(
+                        SchoolChangeKinds.RemoveGroup,
+                        enrollmentId,
+                        request.ExpectedRevision,
+                        GroupId: request.GroupId
+                    ),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )

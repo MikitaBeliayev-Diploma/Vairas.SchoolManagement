@@ -242,7 +242,12 @@ public sealed class SchoolsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("CreateEnrollment", schoolId, StudentId: request!.StudentId, Category: request.LicenseCategory),
+                    new(
+                        SchoolChangeKinds.CreateEnrollment,
+                        schoolId,
+                        StudentId: request!.StudentId,
+                        Category: request.LicenseCategory
+                    ),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -270,7 +275,7 @@ public sealed class SchoolsController(
                     schoolId,
                     operation,
                     new(
-                        "AssignGroup",
+                        SchoolChangeKinds.AssignGroup,
                         enrollmentId,
                         request.ExpectedRevision,
                         GroupId: request.GroupId,
@@ -305,7 +310,12 @@ public sealed class SchoolsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("EndEnrollment", enrollmentId, request.ExpectedRevision, Status: request.Status),
+                    new(
+                        SchoolChangeKinds.EndEnrollment,
+                        enrollmentId,
+                        request.ExpectedRevision,
+                        Status: request.Status
+                    ),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -330,7 +340,7 @@ public sealed class SchoolsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("EndMembership", membershipId, request.ExpectedRevision),
+                    new(SchoolChangeKinds.EndMembership, membershipId, request.ExpectedRevision),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -356,7 +366,12 @@ public sealed class SchoolsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("AssignTeacher", groupId, request.ExpectedRevision, TeacherId: request.TeacherId),
+                    new(
+                        SchoolChangeKinds.AssignTeacher,
+                        groupId,
+                        request.ExpectedRevision,
+                        TeacherId: request.TeacherId
+                    ),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -385,7 +400,7 @@ public sealed class SchoolsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("SchoolStatus", schoolId, request.ExpectedRevision, Status: request.Status),
+                    new(SchoolChangeKinds.SchoolStatus, schoolId, request.ExpectedRevision, Status: request.Status),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )
@@ -415,7 +430,7 @@ public sealed class SchoolsController(
                 await changes.ChangeAsync(
                     schoolId,
                     operation,
-                    new("BranchStatus", branchId, request.ExpectedRevision, Status: request.Status),
+                    new(SchoolChangeKinds.BranchStatus, branchId, request.ExpectedRevision, Status: request.Status),
                     await actors.CreateAsync(HttpContext, ct),
                     ct
                 )

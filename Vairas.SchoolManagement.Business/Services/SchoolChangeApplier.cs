@@ -21,16 +21,20 @@ public sealed class SchoolChangeApplier(
     {
         return request.Kind switch
         {
-            "CreateEnrollment" => CreateEnrollmentAsync(coordination, request, ct),
-            "AcceptInvitation" => AcceptInvitationAsync(coordination, request, ct),
-            "EndEnrollment" => EndEnrollmentAsync(coordination, request, completionEvidence, ct),
-            "EndMembership" => EndMembershipAsync(coordination, request, ct),
-            "AssignGroup" or "RemoveGroup" => ChangeGroupOfEnrollmentAsync(coordination, request, ct),
-            "AssignTeacher" => AssignTeacherAsync(coordination, request, ct),
-            "SchoolStatus" => ChangeSchoolStatusAsync(coordination, request, ct),
-            "BranchStatus" => ChangeBranchStatusAsync(coordination, request, ct),
-            "GrantPermission" => GrantPermissionAsync(coordination, request),
-            "RevokePermission" => RevokePermissionAsync(coordination, request, ct),
+            SchoolChangeKinds.CreateEnrollment => CreateEnrollmentAsync(coordination, request, ct),
+            SchoolChangeKinds.AcceptInvitation => AcceptInvitationAsync(coordination, request, ct),
+            SchoolChangeKinds.EndEnrollment => EndEnrollmentAsync(coordination, request, completionEvidence, ct),
+            SchoolChangeKinds.EndMembership => EndMembershipAsync(coordination, request, ct),
+            SchoolChangeKinds.AssignGroup or SchoolChangeKinds.RemoveGroup => ChangeGroupOfEnrollmentAsync(
+                coordination,
+                request,
+                ct
+            ),
+            SchoolChangeKinds.AssignTeacher => AssignTeacherAsync(coordination, request, ct),
+            SchoolChangeKinds.SchoolStatus => ChangeSchoolStatusAsync(coordination, request, ct),
+            SchoolChangeKinds.BranchStatus => ChangeBranchStatusAsync(coordination, request, ct),
+            SchoolChangeKinds.GrantPermission => GrantPermissionAsync(coordination, request),
+            SchoolChangeKinds.RevokePermission => RevokePermissionAsync(coordination, request, ct),
             _ => Task.CompletedTask,
         };
     }
@@ -147,7 +151,7 @@ public sealed class SchoolChangeApplier(
         var enrollment = (await enrollmentRepository.FindAsync(request.TargetId, ct))!;
         var group = (await trainingGroupRepository.FindAsync(request.GroupId!.Value, ct))!;
         StudentGroupMembership? added = null;
-        if (request.Kind == "AssignGroup")
+        if (request.Kind == SchoolChangeKinds.AssignGroup)
         {
             added = new StudentGroupMembership
             {

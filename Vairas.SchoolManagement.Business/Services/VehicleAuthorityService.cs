@@ -109,7 +109,7 @@ public sealed class VehicleAuthorityService(
     /// </summary>
     private async Task<ProfileBinding> TeacherBindingAsync(Guid teacherId, CancellationToken ct)
     {
-        var binding = await activity.BindingAsync("Teacher", teacherId, ct);
+        var binding = await activity.BindingAsync(ProfileKinds.Teacher, teacherId, ct);
         if (binding.Kind != "Teacher" || binding.ProfileId != teacherId || binding.UserId == Guid.Empty)
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);

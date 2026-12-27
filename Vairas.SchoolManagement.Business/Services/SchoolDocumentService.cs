@@ -33,12 +33,12 @@ public sealed class SchoolDocumentService(
                 ?? throw new NotFoundException(FailureReasons.NotFound);
             if (!admin && roles.Any(x => x.Role == SchoolRole.Student))
             {
-                var binding = await activity.BindingAsync("Student", enrollment.StudentId, ct);
+                var binding = await activity.BindingAsync(ProfileKinds.Student, enrollment.StudentId, ct);
                 self = binding.Active && binding.UserId == request.ActorUserId;
             }
             if (!admin && roles.Any(x => x.Role == SchoolRole.Teacher) && request.TeacherId is Guid teacher)
             {
-                var binding = await activity.BindingAsync("Teacher", teacher, ct);
+                var binding = await activity.BindingAsync(ProfileKinds.Teacher, teacher, ct);
                 if (binding.Active && binding.UserId == request.ActorUserId)
                 {
                     var groups = (await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(id, ct))

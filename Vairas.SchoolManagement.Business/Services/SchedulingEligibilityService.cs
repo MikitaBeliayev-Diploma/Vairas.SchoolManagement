@@ -93,13 +93,13 @@ public sealed class SchedulingEligibilityService(
         SchoolRules.Id(actor);
         SchoolRules.Id(teacher);
         var (row, roles) = await ReadEnrollmentAndRolesAsync(school, enrollment, actor, ct);
-        var studentBinding = await activity.BindingAsync("Student", row.StudentId, ct);
-        var teacherBinding = await activity.BindingAsync("Teacher", teacher, ct);
+        var studentBinding = await activity.BindingAsync(ProfileKinds.Student, row.StudentId, ct);
+        var teacherBinding = await activity.BindingAsync(ProfileKinds.Teacher, teacher, ct);
         if (
             studentBinding.ProfileId != row.StudentId
-            || studentBinding.Kind != "Student"
+            || studentBinding.Kind != ProfileKinds.Student
             || teacherBinding.ProfileId != teacher
-            || teacherBinding.Kind != "Teacher"
+            || teacherBinding.Kind != ProfileKinds.Teacher
             || !studentBinding.Active
             || !teacherBinding.Active
         )

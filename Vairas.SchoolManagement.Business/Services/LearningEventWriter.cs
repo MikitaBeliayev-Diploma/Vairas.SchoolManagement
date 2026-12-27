@@ -16,39 +16,42 @@ public sealed class LearningEventWriter(
     {
         var now = clock.GetUtcNow();
         if (
-            request.Kind is "CreateEnrollment" or "EndEnrollment"
-            || request.Kind == "AcceptInvitation" && request.Status == "Student"
+            request.Kind is SchoolChangeKinds.CreateEnrollment or SchoolChangeKinds.EndEnrollment
+            || request.Kind == SchoolChangeKinds.AcceptInvitation && request.Status == "Student"
         )
         {
             await QueueEnrollmentEventAsync(coordination, request, now, ct);
         }
 
         // Group and membership facts are published for subscribers that keep their own projections (AsyncAPI: school-management).
-        if (request.Kind is "AssignGroup" or "RemoveGroup" && request.GroupId is Guid groupId)
+        if (
+            request.Kind is SchoolChangeKinds.AssignGroup or SchoolChangeKinds.RemoveGroup
+            && request.GroupId is Guid groupId
+        )
         {
             QueueGroupEvent(coordination, request, groupId, now);
         }
 
-        if (request.Kind == "AssignTeacher" && request.TeacherId is Guid teacherId)
+        if (request.Kind == SchoolChangeKinds.AssignTeacher && request.TeacherId is Guid teacherId)
         {
             QueueTeacherEvent(coordination, request, teacherId, now);
         }
 
-        if (request.Kind == "EndMembership")
+        if (request.Kind == SchoolChangeKinds.EndMembership)
         {
             await QueueMembershipEventAsync(coordination, request, now, ct);
         }
 
         if (
             request.Kind
-            is "EndMembership"
-                or "GrantPermission"
-                or "RevokePermission"
-                or "SchoolStatus"
-                or "BranchStatus"
-                or "AssignTeacher"
-                or "AssignGroup"
-                or "RemoveGroup"
+            is SchoolChangeKinds.EndMembership
+                or SchoolChangeKinds.GrantPermission
+                or SchoolChangeKinds.RevokePermission
+                or SchoolChangeKinds.SchoolStatus
+                or SchoolChangeKinds.BranchStatus
+                or SchoolChangeKinds.AssignTeacher
+                or SchoolChangeKinds.AssignGroup
+                or SchoolChangeKinds.RemoveGroup
         )
         {
             QueueAuthorityChanged(coordination, request, now);
@@ -67,9 +70,9 @@ public sealed class LearningEventWriter(
     )
     {
         var school = coordination.SchoolId;
-        var id = request.Kind == "EndEnrollment" ? request.TargetId : coordination.ResultId;
+        var id = request.Kind == SchoolChangeKinds.EndEnrollment ? request.TargetId : coordination.ResultId;
         var enrollment =
-            request.Kind == "EndEnrollment"
+            request.Kind == SchoolChangeKinds.EndEnrollment
                 ? await enrollmentRepository.FindAsync(id, ct)
                     ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
                 : new StudentEnrollment
@@ -81,35 +84,46 @@ public sealed class LearningEventWriter(
                     Revision = 1,
                     Status = EnrollmentStatus.Active,
                 };
-        object payload =
-            enrollment.Status == EnrollmentStatus.Active
-                ? new
-                {
-                    schoolId = school,
-                    enrollmentId = id,
-                    studentId = enrollment.StudentId,
-                    drivingLicenseCategory = enrollment.CategoryCode,
-                    startedAt = coordination.EffectiveFrom,
-                }
-            : enrollment.Status == EnrollmentStatus.Completed
-                ? new
-                {
-                    schoolId = school,
-                    enrollmentId = id,
-                    completedAt = coordination.EffectiveFrom,
-                }
-            : new
-            {
-                schoolId = school,
-                enrollmentId = id,
-                endReason = enrollment.Status.ToString(),
-                endedAt = coordination.EffectiveFrom,
-            };
-        var type =
-            enrollment.Status == EnrollmentStatus.Active ? "StudentEnrollmentStarted"
-            : enrollment.Status == EnrollmentStatus.Completed ? "StudentEnrollmentCompleted"
-            : "StudentEnrollmentEnded";
-        Queue(coordination, type, id, enrollment.Revision, payload, now);
+        if (enrollment.Status == EnrollmentStatus.Active)
+        {
+            Queue(
+                coordination,
+                LearningEventTypes.StudentEnrollmentStarted,
+                id,
+                enrollment.Revision,
+                new StudentEnrollmentStartedEvent(
+                    school,
+                    id,
+                    enrollment.StudentId,
+                    enrollment.CategoryCode,
+                    coordination.EffectiveFrom
+                ),
+                now
+            );
+            return;
+        }
+
+        if (enrollment.Status == EnrollmentStatus.Completed)
+        {
+            Queue(
+                coordination,
+                LearningEventTypes.StudentEnrollmentCompleted,
+                id,
+                enrollment.Revision,
+                new StudentEnrollmentCompletedEvent(school, id, coordination.EffectiveFrom),
+                now
+            );
+            return;
+        }
+
+        Queue(
+            coordination,
+            LearningEventTypes.StudentEnrollmentEnded,
+            id,
+            enrollment.Revision,
+            new StudentEnrollmentEndedEvent(school, id, enrollment.Status.ToString(), coordination.EffectiveFrom),
+            now
+        );
     }
 
     private void QueueGroupEvent(
@@ -121,16 +135,12 @@ public sealed class LearningEventWriter(
     {
         Queue(
             coordination,
-            request.Kind == "AssignGroup" ? "StudentAssignedToGroup" : "StudentRemovedFromGroup",
+            request.Kind == SchoolChangeKinds.AssignGroup
+                ? LearningEventTypes.StudentAssignedToGroup
+                : LearningEventTypes.StudentRemovedFromGroup,
             groupId,
             coordination.AfterRevision,
-            new
-            {
-                schoolId = coordination.SchoolId,
-                enrollmentId = request.TargetId,
-                groupId,
-                effectiveAt = coordination.EffectiveFrom,
-            },
+            new StudentGroupChangedEvent(coordination.SchoolId, request.TargetId, groupId, coordination.EffectiveFrom),
             now
         );
     }
@@ -144,16 +154,15 @@ public sealed class LearningEventWriter(
     {
         Queue(
             coordination,
-            "TeacherAssignedToGroup",
+            LearningEventTypes.TeacherAssignedToGroup,
             request.TargetId,
             coordination.AfterRevision,
-            new
-            {
-                schoolId = coordination.SchoolId,
-                groupId = request.TargetId,
+            new TeacherAssignedToGroupEvent(
+                coordination.SchoolId,
+                request.TargetId,
                 teacherId,
-                assignedAt = coordination.EffectiveFrom,
-            },
+                coordination.EffectiveFrom
+            ),
             now
         );
     }
@@ -169,17 +178,16 @@ public sealed class LearningEventWriter(
             ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         Queue(
             coordination,
-            "SchoolMembershipEnded",
+            LearningEventTypes.SchoolMembershipEnded,
             membership.MembershipId,
             coordination.AfterRevision,
-            new
-            {
-                schoolId = coordination.SchoolId,
-                membershipId = membership.MembershipId,
-                userId = membership.UserId,
-                role = membership.Role.ToString(),
-                endedAt = coordination.EffectiveFrom,
-            },
+            new SchoolMembershipEndedEvent(
+                coordination.SchoolId,
+                membership.MembershipId,
+                membership.UserId,
+                membership.Role.ToString(),
+                coordination.EffectiveFrom
+            ),
             now
         );
     }
@@ -188,26 +196,25 @@ public sealed class LearningEventWriter(
     {
         Queue(
             coordination,
-            "SchoolLearningAuthorityChanged",
+            LearningEventTypes.SchoolLearningAuthorityChanged,
             coordination.SchoolId,
             coordination.AfterRevision,
-            new
-            {
-                schoolId = coordination.SchoolId,
-                schoolRevision = coordination.AfterRevision,
-                changeKind = request.Kind,
-                effectiveAt = coordination.EffectiveFrom,
-            },
+            new SchoolLearningAuthorityChangedEvent(
+                coordination.SchoolId,
+                coordination.AfterRevision,
+                request.Kind,
+                coordination.EffectiveFrom
+            ),
             now
         );
     }
 
-    private void Queue(
+    private void Queue<TPayload>(
         SchoolCoordination coordination,
         string type,
         Guid aggregateId,
         long aggregateVersion,
-        object payload,
+        TPayload payload,
         DateTimeOffset now
     )
     {

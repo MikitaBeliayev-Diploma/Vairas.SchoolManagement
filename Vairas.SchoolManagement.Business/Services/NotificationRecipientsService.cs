@@ -129,13 +129,13 @@ public sealed class NotificationRecipientsService(
         var bindings = new List<(ProfileBinding Binding, SchoolRole Role)>();
         foreach (var batch in studentIds.Chunk(16))
         {
-            var students = await Task.WhenAll(batch.Select(id => activity.BindingAsync("Student", id, ct)));
+            var students = await Task.WhenAll(batch.Select(id => activity.BindingAsync(ProfileKinds.Student, id, ct)));
             bindings.AddRange(students.Select(x => (x, SchoolRole.Student)));
         }
 
         if (request.Kind == "Lesson" && request.TeacherId is Guid teacherId)
         {
-            bindings.Add((await activity.BindingAsync("Teacher", teacherId, ct), SchoolRole.Teacher));
+            bindings.Add((await activity.BindingAsync(ProfileKinds.Teacher, teacherId, ct), SchoolRole.Teacher));
         }
 
         return bindings;

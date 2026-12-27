@@ -98,7 +98,7 @@ public sealed class MembershipReviewService(
         Guid subject;
         try
         {
-            subject = (await activity.BindingAsync("Student", row.StudentId, ct)).UserId;
+            subject = (await activity.BindingAsync(ProfileKinds.Student, row.StudentId, ct)).UserId;
         }
         catch (VairasBaseException e) when (e is NotFoundException or ForbiddenException)
         {

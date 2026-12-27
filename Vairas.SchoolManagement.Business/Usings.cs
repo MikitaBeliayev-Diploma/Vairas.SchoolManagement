@@ -5,6 +5,7 @@ global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using Microsoft.Extensions.DependencyInjection;
 global using Vairas.SchoolManagement.Business.Commands;
+global using Vairas.SchoolManagement.Business.Constants;
 global using Vairas.SchoolManagement.Business.Dtos;
 global using Vairas.SchoolManagement.Business.Events;
 global using Vairas.SchoolManagement.Business.Interfaces;

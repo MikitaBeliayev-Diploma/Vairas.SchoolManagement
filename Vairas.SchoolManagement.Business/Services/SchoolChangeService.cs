@@ -47,13 +47,13 @@ public sealed class SchoolChangeService(
 
         var targetUserId = await BoundUserAsync(request, ct);
         request =
-            request.Kind == "AcceptInvitation"
+            request.Kind == SchoolChangeKinds.AcceptInvitation
                 ? await WithInvitationAsync(school, request, actor, ct)
                 : request with
                 {
                     UserId = targetUserId,
                 };
-        if (request.Kind == "EndMembership")
+        if (request.Kind == SchoolChangeKinds.EndMembership)
         {
             request = await transitions.ResolveMembershipResourceAsync(school, request, actor, ct);
         }
@@ -91,7 +91,7 @@ public sealed class SchoolChangeService(
             return true;
         }
 
-        if (request.Kind == "AcceptInvitation" || access.IsPlatformOperator(actor.UserId))
+        if (request.Kind == SchoolChangeKinds.AcceptInvitation || access.IsPlatformOperator(actor.UserId))
         {
             return false;
         }
@@ -112,7 +112,7 @@ public sealed class SchoolChangeService(
         Guid? userId = null;
         if (request.StudentId is Guid studentId)
         {
-            var binding = await activity.BindingAsync("Student", studentId, ct);
+            var binding = await activity.BindingAsync(ProfileKinds.Student, studentId, ct);
             if (!binding.Active)
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -123,7 +123,7 @@ public sealed class SchoolChangeService(
 
         if (request.TeacherId is Guid teacherId)
         {
-            var binding = await activity.BindingAsync("Teacher", teacherId, ct);
+            var binding = await activity.BindingAsync(ProfileKinds.Teacher, teacherId, ct);
             if (!binding.Active)
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -176,7 +176,7 @@ public sealed class SchoolChangeService(
     /// </summary>
     private async Task RequireProgrammeOfGroupAsync(Guid school, SchoolChangeCommand request, CancellationToken ct)
     {
-        if (request.Kind != "AssignGroup")
+        if (request.Kind != SchoolChangeKinds.AssignGroup)
         {
             return;
         }
@@ -200,7 +200,7 @@ public sealed class SchoolChangeService(
     /// <summary>An enrollment ends as completed only while LearningTracking confirms the learner has completed it.</summary>
     private async Task RequireCompletionAsync(Guid school, SchoolChangeCommand request, CancellationToken ct)
     {
-        if (request.Kind != "EndEnrollment" || request.Status != "Completed")
+        if (request.Kind != SchoolChangeKinds.EndEnrollment || request.Status != "Completed")
         {
             return;
         }
@@ -221,7 +221,7 @@ public sealed class SchoolChangeService(
         CancellationToken ct
     )
     {
-        if (request.Kind is not ("GrantPermission" or "RevokePermission"))
+        if (request.Kind is not (SchoolChangeKinds.GrantPermission or SchoolChangeKinds.RevokePermission))
         {
             return;
         }
@@ -233,7 +233,9 @@ public sealed class SchoolChangeService(
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
         var membership =
-            request.Kind == "GrantPermission" ? await membershipRepository.FindAsync(request.TargetId, ct) : null;
+            request.Kind == SchoolChangeKinds.GrantPermission
+                ? await membershipRepository.FindAsync(request.TargetId, ct)
+                : null;
         if (membership is not null)
         {
             await activity.RequireActiveAsync(membership.UserId, ct);
@@ -348,8 +350,8 @@ public sealed class SchoolChangeService(
             row.BeforeRevision,
             row.AfterRevision,
             row.PayloadHash,
-            row.State is "LocalApplied" or "Committed",
-            row.State == "AbortPending" ? "Aborted" : row.State
+            row.State is CoordinationStates.LocalApplied or CoordinationStates.Committed,
+            row.State == CoordinationStates.AbortPending ? CoordinationStates.Aborted : row.State
         );
     }
 }

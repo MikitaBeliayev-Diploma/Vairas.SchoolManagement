@@ -201,6 +201,144 @@ public sealed class StoredFormatTests : BusinessFixture
     }
 
     [Test]
+    public async Task Every_learning_event_is_stored_as_this_literal_json()
+    {
+        var effective = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        const string at = "2026-12-01T09:00:00+00:00";
+        var started = Guid.NewGuid();
+        var completed = Guid.NewGuid();
+        var withdrawn = Guid.NewGuid();
+        var membership = Guid.NewGuid();
+        var teacher = Guid.NewGuid();
+        Store.Rows.Add(
+            new StudentEnrollment
+            {
+                SchoolId = School,
+                EnrollmentId = completed,
+                StudentId = Student,
+                CategoryCode = "B",
+                Status = EnrollmentStatus.Completed,
+                Revision = 2,
+            }
+        );
+        Store.Rows.Add(
+            new StudentEnrollment
+            {
+                SchoolId = School,
+                EnrollmentId = withdrawn,
+                StudentId = Student,
+                CategoryCode = "B",
+                Status = EnrollmentStatus.Withdrawn,
+                Revision = 2,
+            }
+        );
+        Store.Rows.Add(
+            new SchoolMembership
+            {
+                SchoolId = School,
+                MembershipId = membership,
+                UserId = Other,
+                Role = SchoolRole.Teacher,
+                Revision = 2,
+            }
+        );
+        var coordination = new SchoolCoordination
+        {
+            OperationId = Guid.NewGuid(),
+            SchoolId = School,
+            AfterRevision = 7,
+            EffectiveFrom = effective,
+            ResultId = started,
+        };
+        var writer = Store.Create<LearningEventWriter>(Clock);
+
+        await using var transaction = await Store.UnitOfWork.BeginTransactionAsync(School, true, default);
+        await writer.QueueAsync(
+            coordination,
+            new("CreateEnrollment", Guid.Empty, StudentId: Student, Category: "B"),
+            default
+        );
+        await writer.QueueAsync(coordination, new("EndEnrollment", completed), default);
+        await writer.QueueAsync(coordination, new("EndEnrollment", withdrawn), default);
+        await writer.QueueAsync(coordination, new("AssignGroup", started, GroupId: Group), default);
+        await writer.QueueAsync(coordination, new("RemoveGroup", started, GroupId: Group), default);
+        await writer.QueueAsync(coordination, new("AssignTeacher", Group, TeacherId: teacher), default);
+        await writer.QueueAsync(coordination, new("EndMembership", membership), default);
+        await transaction.CommitAsync(default);
+
+        var events = Store.Rows.OfType<SchoolLearningOutbox>().ToArray();
+        string Payload(string type) => events.First(x => x.EventType == type).Payload;
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Payload("StudentEnrollmentStarted"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","enrollmentId":"{{started}}","studentId":"{{Student}}","drivingLicenseCategory":"B","startedAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                Payload("StudentEnrollmentCompleted"),
+                Is.EqualTo($$"""{"schoolId":"{{School}}","enrollmentId":"{{completed}}","completedAt":"{{at}}"}""")
+            );
+            Assert.That(
+                Payload("StudentEnrollmentEnded"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","enrollmentId":"{{withdrawn}}","endReason":"Withdrawn","endedAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                Payload("StudentAssignedToGroup"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","enrollmentId":"{{started}}","groupId":"{{Group}}","effectiveAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                Payload("StudentRemovedFromGroup"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","enrollmentId":"{{started}}","groupId":"{{Group}}","effectiveAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                Payload("TeacherAssignedToGroup"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","groupId":"{{Group}}","teacherId":"{{teacher}}","assignedAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                Payload("SchoolMembershipEnded"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","membershipId":"{{membership}}","userId":"{{Other}}","role":"Teacher","endedAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                Payload("SchoolLearningAuthorityChanged"),
+                Is.EqualTo(
+                    $$"""{"schoolId":"{{School}}","schoolRevision":7,"changeKind":"AssignGroup","effectiveAt":"{{at}}"}"""
+                )
+            );
+            Assert.That(
+                events.Select(x => x.EventType),
+                Is.EqualTo(
+                    new[]
+                    {
+                        "StudentEnrollmentStarted",
+                        "StudentEnrollmentCompleted",
+                        "StudentEnrollmentEnded",
+                        "StudentAssignedToGroup",
+                        "SchoolLearningAuthorityChanged",
+                        "StudentRemovedFromGroup",
+                        "SchoolLearningAuthorityChanged",
+                        "TeacherAssignedToGroup",
+                        "SchoolLearningAuthorityChanged",
+                        "SchoolMembershipEnded",
+                        "SchoolLearningAuthorityChanged",
+                    }
+                )
+            );
+        });
+    }
+
+    [Test]
     public async Task The_cursor_of_an_invitation_page_is_the_creation_time_the_school_and_the_invitation()
     {
         await Issue();

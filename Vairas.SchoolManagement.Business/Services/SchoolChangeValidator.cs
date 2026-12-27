@@ -27,16 +27,16 @@ public sealed class SchoolChangeValidator(
         await (
             request.Kind switch
             {
-                "CreateEnrollment" => ValidateNewEnrollmentAsync(request, ct),
-                "AcceptInvitation" => ValidateAcceptanceAsync(request, actorUserId, now, ct),
-                "EndEnrollment" => ValidateEnrollmentEndAsync(request, ct),
-                "AssignGroup" or "RemoveGroup" => ValidateGroupChangeAsync(request, ct),
-                "EndMembership" => ValidateMembershipEndAsync(request, now, ct),
-                "GrantPermission" => ValidatePermissionGrantAsync(request, actorUserId, now, ct),
-                "RevokePermission" => ValidatePermissionRevocationAsync(request, actorUserId, ct),
-                "AssignTeacher" => ValidateTeacherAssignmentAsync(request, now, ct),
-                "SchoolStatus" => ValidateSchoolStatusAsync(schoolId, request, ct),
-                "BranchStatus" => ValidateBranchStatusAsync(request, ct),
+                SchoolChangeKinds.CreateEnrollment => ValidateNewEnrollmentAsync(request, ct),
+                SchoolChangeKinds.AcceptInvitation => ValidateAcceptanceAsync(request, actorUserId, now, ct),
+                SchoolChangeKinds.EndEnrollment => ValidateEnrollmentEndAsync(request, ct),
+                SchoolChangeKinds.AssignGroup or SchoolChangeKinds.RemoveGroup => ValidateGroupChangeAsync(request, ct),
+                SchoolChangeKinds.EndMembership => ValidateMembershipEndAsync(request, now, ct),
+                SchoolChangeKinds.GrantPermission => ValidatePermissionGrantAsync(request, actorUserId, now, ct),
+                SchoolChangeKinds.RevokePermission => ValidatePermissionRevocationAsync(request, actorUserId, ct),
+                SchoolChangeKinds.AssignTeacher => ValidateTeacherAssignmentAsync(request, now, ct),
+                SchoolChangeKinds.SchoolStatus => ValidateSchoolStatusAsync(schoolId, request, ct),
+                SchoolChangeKinds.BranchStatus => ValidateBranchStatusAsync(request, ct),
                 _ => throw new BadRequestException(FailureReasons.ValidationFailed),
             }
         );
@@ -52,7 +52,7 @@ public sealed class SchoolChangeValidator(
     {
         var roles = await membershipRepository.ListOfUserAsync(actorUserId, ct);
         if (
-            request.Kind != "AcceptInvitation"
+            request.Kind != SchoolChangeKinds.AcceptInvitation
             && !access.IsPlatformOperator(actorUserId)
             && !roles.Any(x => x.Role == SchoolRole.Administrator && SchoolRules.Effective(x, now))
         )
@@ -141,12 +141,12 @@ public sealed class SchoolChangeValidator(
         }
 
         var assigned = await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(enrollment.EnrollmentId, ct);
-        if (request.Kind == "AssignGroup" && assigned.Count > 0)
+        if (request.Kind == SchoolChangeKinds.AssignGroup && assigned.Count > 0)
         {
             throw new ConflictException(FailureReasons.GroupReassignmentRequiresRemoval);
         }
 
-        if (request.Kind == "RemoveGroup" && !assigned.Any(x => x.GroupId == group.GroupId))
+        if (request.Kind == SchoolChangeKinds.RemoveGroup && !assigned.Any(x => x.GroupId == group.GroupId))
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
