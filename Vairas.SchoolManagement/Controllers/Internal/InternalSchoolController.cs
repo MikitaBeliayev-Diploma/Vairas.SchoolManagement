@@ -15,7 +15,10 @@ public sealed class InternalSchoolController(
     public async Task<ActionResult<VehicleAuthorityResponse>> VehicleAuthority(
         VehicleAuthorityRequest request,
         CancellationToken ct
-    ) => Ok((await vehicleAuthority.VehicleAuthorityAsync(request.ToCommand(), ct)).ToResponse());
+    )
+    {
+        return Ok((await vehicleAuthority.VehicleAuthorityAsync(request.ToCommand(), ct)).ToResponse());
+    }
 
     /// <summary>Local-only read-only invitation/bootstrap validation for User Management; never calls UM back.</summary>
     [
@@ -25,7 +28,10 @@ public sealed class InternalSchoolController(
     public async Task<ActionResult<SchoolAuthorityResponse>> Provisioning(
         SchoolAuthorityRequest request,
         CancellationToken ct
-    ) => Ok((await provisioning.ProvisioningAsync(request.ToCommand(), ct)).ToResponse());
+    )
+    {
+        return Ok((await provisioning.ProvisioningAsync(request.ToCommand(), ct)).ToResponse());
+    }
 
     /// <summary>Validate current school/enrollment/actor/teacher scope using authoritative global bindings.</summary>
     [
@@ -38,7 +44,12 @@ public sealed class InternalSchoolController(
         Guid actingUserId,
         Guid teacherId,
         CancellationToken ct
-    ) => Ok((await eligibility.EligibilityAsync(schoolId, enrollmentId, actingUserId, teacherId, ct)).ToResponse());
+    )
+    {
+        return Ok(
+            (await eligibility.EligibilityAsync(schoolId, enrollmentId, actingUserId, teacherId, ct)).ToResponse()
+        );
+    }
 
     /// <summary>Return the exact retained roster revision for a full lesson interval; never substitute current roster.</summary>
     [
@@ -52,5 +63,10 @@ public sealed class InternalSchoolController(
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken ct
-    ) => Ok((await eligibility.ParticipantsAsync(schoolId, groupId, membershipRevision, from, to, ct)).ToResponse());
+    )
+    {
+        return Ok(
+            (await eligibility.ParticipantsAsync(schoolId, groupId, membershipRevision, from, to, ct)).ToResponse()
+        );
+    }
 }

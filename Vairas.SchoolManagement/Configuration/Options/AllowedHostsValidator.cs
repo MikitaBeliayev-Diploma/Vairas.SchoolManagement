@@ -4,10 +4,13 @@ namespace Vairas.SchoolManagement.Configuration.Options;
 public sealed class AllowedHostsValidator(IConfiguration configuration, IHostEnvironment environment)
     : IValidateOptions<HostFilteringOptions>
 {
-    public ValidateOptionsResult Validate(string? name, HostFilteringOptions options) =>
-        !environment.IsDevelopment()
-        && !environment.IsEnvironment("Testing")
-        && configuration["AllowedHosts"] is null or "" or "*"
+    public ValidateOptionsResult Validate(string? name, HostFilteringOptions options)
+    {
+        return
+            !environment.IsDevelopment()
+            && !environment.IsEnvironment("Testing")
+            && configuration["AllowedHosts"] is null or "" or "*"
             ? ValidateOptionsResult.Fail("Configure AllowedHosts for hosting.")
             : ValidateOptionsResult.Success;
+    }
 }

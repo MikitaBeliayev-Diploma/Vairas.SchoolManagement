@@ -119,8 +119,9 @@ public sealed class MembershipReviewService(
         return ToDto(hold);
     }
 
-    private static MembershipReviewDto ToDto(MembershipReview x) =>
-        new(
+    private static MembershipReviewDto ToDto(MembershipReview x)
+    {
+        return new(
             x.ReviewId,
             x.SchoolId,
             x.TargetKind,
@@ -134,4 +135,5 @@ public sealed class MembershipReviewService(
             x.ResolvedByUserId,
             x.ResolutionNote
         );
+    }
 }

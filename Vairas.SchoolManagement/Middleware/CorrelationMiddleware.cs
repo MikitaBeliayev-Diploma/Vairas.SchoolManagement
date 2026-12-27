@@ -2,7 +2,10 @@ namespace Vairas.SchoolManagement.Middleware;
 
 public sealed class CorrelationMiddleware(RequestDelegate next)
 {
-    public static string GetId(HttpContext http) => (string?)http.Items["CorrelationId"] ?? http.TraceIdentifier;
+    public static string GetId(HttpContext http)
+    {
+        return (string?)http.Items["CorrelationId"] ?? http.TraceIdentifier;
+    }
 
     public async Task InvokeAsync(HttpContext http, ILogger<CorrelationMiddleware> logger)
     {

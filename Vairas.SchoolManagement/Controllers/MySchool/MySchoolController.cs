@@ -31,8 +31,9 @@ public sealed class MySchoolController(
         int? limit,
         string? cursor,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await invitations.MyInvitationsAsync(
                     schoolId,
@@ -43,6 +44,7 @@ public sealed class MySchoolController(
                 )
             ).ToResponse()
         );
+    }
 
     /// <summary>
     /// Read the caller's own enrollments; with scope "school" and a schoolId, the enrollments of that school the caller may

@@ -10,8 +10,9 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
         Guid schoolId,
         bool includeResolved,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await reviews.MembershipReviewsAsync(
                     schoolId,
@@ -23,6 +24,7 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>
     /// Put an enrollment on hold because the identity of its learner is unverified, ambiguous or a suspected duplicate.
@@ -38,8 +40,9 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
         RaiseIdentityHoldRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await reviews.RaiseIdentityHoldAsync(
                     schoolId,
@@ -51,6 +54,7 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
                 )
             ).ToResponse()
         );
+    }
 
     /// <summary>Record the administrator's decision once; end the membership or enrollment through its own coordinated command first.</summary>
     [HttpPost("{reviewId:guid}/resolution", Name = "resolveMembershipReview")]
@@ -59,8 +63,9 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
         Guid reviewId,
         ResolveMembershipReviewRequest request,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await reviews.ResolveMembershipReviewAsync(
                     schoolId,
@@ -71,4 +76,5 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
                 )
             ).ToResponse()
         );
+    }
 }

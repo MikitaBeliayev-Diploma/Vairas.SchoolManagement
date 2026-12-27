@@ -14,8 +14,9 @@ public sealed class InvitationsController(
         int? limit,
         string? cursor,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await invitations.SchoolInvitationsAsync(
                     schoolId,
@@ -26,6 +27,7 @@ public sealed class InvitationsController(
                 )
             ).ToResponse()
         );
+    }
 
     /// <summary>Issue a 24-hour invitation to an exact UserId, with no membership activation.</summary>
     [HttpPost(Name = "issueInvitation")]
@@ -52,12 +54,14 @@ public sealed class InvitationsController(
 
     /// <summary>Read an invitation as its target or a currently authorized issuer.</summary>
     [HttpGet("{invitationId:guid}", Name = "getInvitation")]
-    public async Task<ActionResult<InvitationResponse>> Get(Guid schoolId, Guid invitationId, CancellationToken ct) =>
-        Ok(
+    public async Task<ActionResult<InvitationResponse>> Get(Guid schoolId, Guid invitationId, CancellationToken ct)
+    {
+        return Ok(
             (
                 await invitations.InvitationAsync(schoolId, invitationId, await actors.CreateAsync(HttpContext, ct), ct)
             ).ToResponse()
         );
+    }
 
     /// <summary>Accept as the exact target; new effective membership/enrollment returns 503 before effects until Scheduling gate exists.</summary>
     [HttpPost("{invitationId:guid}/accept", Name = "acceptInvitation")]
@@ -67,8 +71,9 @@ public sealed class InvitationsController(
         AcceptInvitationRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await acceptance.AcceptAsync(
                     schoolId,
@@ -80,6 +85,7 @@ public sealed class InvitationsController(
                 )
             ).ToResponse()
         );
+    }
 
     /// <summary>Revoke Pending invitation atomically; accepted membership is never compensated here.</summary>
     [HttpPost("{invitationId:guid}/revoke", Name = "revokeInvitation")]
@@ -89,8 +95,9 @@ public sealed class InvitationsController(
         RevokeInvitationRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await invitations.RevokeAsync(
                     schoolId,
@@ -102,4 +109,5 @@ public sealed class InvitationsController(
                 )
             ).ToResponse(x => x.ToResponse())
         );
+    }
 }

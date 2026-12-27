@@ -13,8 +13,10 @@ public sealed class SchedulingAuthorityService(
     TimeProvider clock
 ) : ISchedulingAuthorityService
 {
-    private static bool InEffect(MembershipPermissionGrant x, DateTimeOffset now) =>
-        x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now);
+    private static bool InEffect(MembershipPermissionGrant x, DateTimeOffset now)
+    {
+        return x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now);
+    }
 
     private async Task<(School Row, SchoolMembership[] Roles, bool Admin)> ReadScopeAsync(
         Guid school,

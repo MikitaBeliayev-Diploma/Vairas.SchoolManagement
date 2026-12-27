@@ -23,7 +23,7 @@ public sealed class LearningCompletionClient(
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var proof = await transport.SendAsync<CompletionProof>(
+        var proof = await transport.SendAsync<CompletionProofResponse>(
             options.LearningBaseUrl,
             $"internal/v1/student-trainings/{enrollment:D}/completion-evidence?schoolId={school:D}",
             null,
@@ -46,14 +46,4 @@ public sealed class LearningCompletionClient(
         var now = clock.GetUtcNow();
         return new(proof.SnapshotId, proof.DependencyRevision, now, now.AddSeconds(20));
     }
-
-    private sealed record CompletionProof(
-        Guid SnapshotId,
-        Guid SchoolId,
-        Guid EnrollmentId,
-        long DependencyRevision,
-        string Kind,
-        string Status,
-        bool Current
-    );
 }

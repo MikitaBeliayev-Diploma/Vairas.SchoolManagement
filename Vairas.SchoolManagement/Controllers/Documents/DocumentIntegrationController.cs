@@ -8,5 +8,8 @@ public sealed class DocumentIntegrationController(ISchoolDocumentService service
     public async Task<ActionResult<DocumentAuthorityResponse>> Authority(
         DocumentAuthorityRequest request,
         CancellationToken ct
-    ) => Ok((await service.AuthorityAsync(request.ToCommand(), ct)).ToResponse());
+    )
+    {
+        return Ok((await service.AuthorityAsync(request.ToCommand(), ct)).ToResponse());
+    }
 }

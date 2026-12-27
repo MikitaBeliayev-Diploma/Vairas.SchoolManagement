@@ -24,16 +24,25 @@ public sealed class StoredFormatTests : BusinessFixture
         Access.PlatformOperatorUserIds = [AdminUser];
     }
 
-    private static string Hash(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+    private static string Hash(string json)
+    {
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+    }
 
-    private static string[] Names(string json) =>
-        JsonDocument.Parse(json).RootElement.EnumerateObject().Select(x => x.Name).ToArray();
+    private static string[] Names(string json)
+    {
+        return JsonDocument.Parse(json).RootElement.EnumerateObject().Select(x => x.Name).ToArray();
+    }
 
-    private string Fingerprint(Guid operation) =>
-        Store.Rows.OfType<SchoolOperation>().Single(x => x.OperationId == operation).RequestFingerprint;
+    private string Fingerprint(Guid operation)
+    {
+        return Store.Rows.OfType<SchoolOperation>().Single(x => x.OperationId == operation).RequestFingerprint;
+    }
 
-    private string Command(string command, string id, string request) =>
-        $$"""{"version":1,"command":"{{command}}","id":{{id}},"request":{{request}},"UserId":"{{AdminUser}}","channel":"Web"}""";
+    private string Command(string command, string id, string request)
+    {
+        return $$"""{"version":1,"command":"{{command}}","id":{{id}},"request":{{request}},"UserId":"{{AdminUser}}","channel":"Web"}""";
+    }
 
     [Test]
     public async Task Renaming_the_school_is_fingerprinted_by_the_expected_revision_and_the_trimmed_name()
@@ -271,7 +280,11 @@ public sealed class StoredFormatTests : BusinessFixture
         await transaction.CommitAsync(default);
 
         var events = Store.Rows.OfType<SchoolLearningOutbox>().ToArray();
-        string Payload(string type) => events.First(x => x.EventType == type).Payload;
+        string Payload(string type)
+        {
+            return events.First(x => x.EventType == type).Payload;
+        }
+
         Assert.Multiple(() =>
         {
             Assert.That(

@@ -47,7 +47,10 @@ public sealed class SchoolService(
         return result.OrderBy(x => x.Name).ThenBy(x => x.SchoolId).ToArray();
     }
 
-    private static SchoolDto ToDto(School s) => new(s.SchoolId, s.Name, s.Status, s.Revision);
+    private static SchoolDto ToDto(School s)
+    {
+        return new(s.SchoolId, s.Name, s.Status, s.Revision);
+    }
 
     public async Task<SchoolDto> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {

@@ -7,9 +7,14 @@ public static class CoordinationWire
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static string Save<T>(T value) => JsonSerializer.Serialize(value, Json);
+    public static string Save<T>(T value)
+    {
+        return JsonSerializer.Serialize(value, Json);
+    }
 
-    public static T Read<T>(string value) =>
-        JsonSerializer.Deserialize<T>(value, Json)
-        ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+    public static T Read<T>(string value)
+    {
+        return JsonSerializer.Deserialize<T>(value, Json)
+            ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+    }
 }

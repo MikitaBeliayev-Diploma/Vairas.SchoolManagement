@@ -47,14 +47,12 @@ public sealed class OperationRepository(SchoolDbContext db) : IOperationReposito
     )
     {
         var rows = await db
-            .Database.SqlQueryRaw<PendingCoordination>(
+            .Database.SqlQueryRaw<PendingCoordinationRow>(
                 """SELECT school_id AS "School",operation_id AS "Operation" FROM public.school_pending_coordination() LIMIT 100"""
             )
             .ToArrayAsync(ct);
         return rows.Select(x => (x.School, x.Operation)).ToArray();
     }
-
-    private sealed record PendingCoordination(Guid School, Guid Operation);
 
     public void Add(SchoolOperation operation)
     {

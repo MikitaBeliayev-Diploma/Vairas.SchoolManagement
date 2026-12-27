@@ -8,12 +8,18 @@ public sealed class LearningIntegrationController(ISchoolLearningService service
     public async Task<ActionResult<LearningAuthorityResponse>> Authority(
         LearningAuthorityRequest request,
         CancellationToken ct
-    ) => Ok((await service.AuthorityAsync(request.ToCommand(), ct)).ToResponse());
+    )
+    {
+        return Ok((await service.AuthorityAsync(request.ToCommand(), ct)).ToResponse());
+    }
 
     /// <summary>Finite School-owned resources for Learning curriculum demand construction.</summary>
     [HttpPost("planning-resources", Name = "getLearningPlanningResources")]
     public async Task<ActionResult<LearningPlanningResourcesResponse>> Resources(
         LearningPlanningResourcesRequest request,
         CancellationToken ct
-    ) => Ok((await service.ResourcesAsync(request.ToCommand(), ct)).ToResponse());
+    )
+    {
+        return Ok((await service.ResourcesAsync(request.ToCommand(), ct)).ToResponse());
+    }
 }

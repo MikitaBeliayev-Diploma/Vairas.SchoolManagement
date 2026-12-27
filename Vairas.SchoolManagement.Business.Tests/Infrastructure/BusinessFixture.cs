@@ -35,7 +35,10 @@ public abstract class BusinessFixture
         return Store.Create<TService>(Activity, Access, Clock);
     }
 
-    protected SchoolActor Actor(Guid user) => new(user, Student, Teacher, Guid.NewGuid(), Clock.Now.AddSeconds(30));
+    protected SchoolActor Actor(Guid user)
+    {
+        return new(user, Student, Teacher, Guid.NewGuid(), Clock.Now.AddSeconds(30));
+    }
 
     [SetUp]
     public void Setup()
@@ -131,14 +134,16 @@ public abstract class BusinessFixture
         return g;
     }
 
-    protected Task<MutationDto<InvitationDto>> Issue(SchoolRole role = SchoolRole.Teacher, Guid? operation = null) =>
-        Invitations.IssueAsync(
+    protected Task<MutationDto<InvitationDto>> Issue(SchoolRole role = SchoolRole.Teacher, Guid? operation = null)
+    {
+        return Invitations.IssueAsync(
             School,
             operation ?? Guid.NewGuid(),
             new(Target, role, role == SchoolRole.Student ? "B" : null),
             Admin,
             default
         );
+    }
 
     protected static VairasBaseException Error(TestDelegate action, string code)
     {

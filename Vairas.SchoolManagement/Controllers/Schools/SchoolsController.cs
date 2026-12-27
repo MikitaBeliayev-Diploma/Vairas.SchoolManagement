@@ -17,29 +17,32 @@ public sealed class SchoolsController(
     public async Task<ActionResult<IReadOnlyList<TeacherResourceResponse>>> Teachers(
         Guid schoolId,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (await directory.TeachersAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct))
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>List only enrollments visible under the caller's current school relationships.</summary>
     [HttpGet("enrollments", Name = "listVisibleEnrollments")]
-    public async Task<ActionResult<IReadOnlyList<EnrollmentResponse>>> Enrollments(
-        Guid schoolId,
-        CancellationToken ct
-    ) =>
-        Ok(
+    public async Task<ActionResult<IReadOnlyList<EnrollmentResponse>>> Enrollments(Guid schoolId, CancellationToken ct)
+    {
+        return Ok(
             (await enrollments.VisibleEnrollmentsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct))
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>Read school metadata under current membership or configured operator authority.</summary>
     [HttpGet(Name = "getSchool")]
-    public async Task<ActionResult<SchoolResponse>> Get(Guid schoolId, CancellationToken ct) =>
-        Ok((await schools.GetSchoolAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse());
+    public async Task<ActionResult<SchoolResponse>> Get(Guid schoolId, CancellationToken ct)
+    {
+        return Ok((await schools.GetSchoolAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse());
+    }
 
     /// <summary>Rename a school without changing eligibility.</summary>
     [HttpPatch("name", Name = "renameSchool")]
@@ -48,8 +51,9 @@ public sealed class SchoolsController(
         RenameRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await schools.RenameSchoolAsync(
                     schoolId,
@@ -60,22 +64,27 @@ public sealed class SchoolsController(
                 )
             ).ToResponse(x => x.ToResponse())
         );
+    }
 
     /// <summary>List branches in the authorized school.</summary>
     [HttpGet("branches", Name = "listBranches")]
-    public async Task<ActionResult<IReadOnlyList<BranchResponse>>> Branches(Guid schoolId, CancellationToken ct) =>
-        Ok(
+    public async Task<ActionResult<IReadOnlyList<BranchResponse>>> Branches(Guid schoolId, CancellationToken ct)
+    {
+        return Ok(
             (await branches.BranchesAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct))
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>Read one same-school branch.</summary>
     [HttpGet("branches/{branchId:guid}", Name = "getBranch")]
-    public async Task<ActionResult<BranchResponse>> Branch(Guid schoolId, Guid branchId, CancellationToken ct) =>
-        Ok(
+    public async Task<ActionResult<BranchResponse>> Branch(Guid schoolId, Guid branchId, CancellationToken ct)
+    {
+        return Ok(
             (await branches.BranchAsync(schoolId, branchId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse()
         );
+    }
 
     /// <summary>Create a branch; this grants no membership or scheduling rights.</summary>
     [HttpPost("branches", Name = "createBranch")]
@@ -108,8 +117,9 @@ public sealed class SchoolsController(
         UpdateBranchRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await branches.SaveBranchAsync(
                     schoolId,
@@ -122,20 +132,27 @@ public sealed class SchoolsController(
                 )
             ).ToResponse(x => x.ToResponse())
         );
+    }
 
     /// <summary>List only groups visible through the caller's school relationships.</summary>
     [HttpGet("groups", Name = "listGroups")]
-    public async Task<ActionResult<IReadOnlyList<GroupResponse>>> Groups(Guid schoolId, CancellationToken ct) =>
-        Ok(
+    public async Task<ActionResult<IReadOnlyList<GroupResponse>>> Groups(Guid schoolId, CancellationToken ct)
+    {
+        return Ok(
             (await groups.GroupsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct))
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>Read one authorized group.</summary>
     [HttpGet("groups/{groupId:guid}", Name = "getGroup")]
-    public async Task<ActionResult<GroupResponse>> Group(Guid schoolId, Guid groupId, CancellationToken ct) =>
-        Ok((await groups.GroupAsync(schoolId, groupId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse());
+    public async Task<ActionResult<GroupResponse>> Group(Guid schoolId, Guid groupId, CancellationToken ct)
+    {
+        return Ok(
+            (await groups.GroupAsync(schoolId, groupId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse()
+        );
+    }
 
     /// <summary>Create an empty group and its initial immutable empty roster.</summary>
     [HttpPost("groups", Name = "createGroup")]
@@ -189,24 +206,25 @@ public sealed class SchoolsController(
 
     /// <summary>Read school-local roles; global profiles do not imply these roles.</summary>
     [HttpGet("memberships", Name = "getMemberships")]
-    public async Task<ActionResult<IReadOnlyList<MembershipResponse>>> Memberships(
-        Guid schoolId,
-        CancellationToken ct
-    ) =>
-        Ok(
+    public async Task<ActionResult<IReadOnlyList<MembershipResponse>>> Memberships(Guid schoolId, CancellationToken ct)
+    {
+        return Ok(
             (await directory.MembershipsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct))
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>Read the names and role identifiers of the people of the school; current school administrator only. No contacts.</summary>
     [HttpGet("people", Name = "listSchoolPeople")]
-    public async Task<ActionResult<IReadOnlyList<SchoolPersonResponse>>> People(Guid schoolId, CancellationToken ct) =>
-        Ok(
+    public async Task<ActionResult<IReadOnlyList<SchoolPersonResponse>>> People(Guid schoolId, CancellationToken ct)
+    {
+        return Ok(
             (await directory.PeopleAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct))
                 .Select(x => x.ToResponse())
                 .ToArray()
         );
+    }
 
     /// <summary>Read a specific enrollment under self, school administrator or assigned-teacher authority.</summary>
     [HttpGet("enrollments/{enrollmentId:guid}", Name = "getEnrollment")]
@@ -214,17 +232,23 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid enrollmentId,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await enrollments.EnrollmentAsync(schoolId, enrollmentId, await actors.CreateAsync(HttpContext, ct), ct)
             ).ToResponse()
         );
+    }
 
     /// <summary>Check actual missing school planning dependencies; absent providers never produce complete=true.</summary>
     [HttpGet("planning-inputs", Name = "getPlanningInputs")]
-    public async Task<ActionResult<PlanningInputsResponse>> Planning(Guid schoolId, CancellationToken ct) =>
-        Ok((await planningInputs.PlanningAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse());
+    public async Task<ActionResult<PlanningInputsResponse>> Planning(Guid schoolId, CancellationToken ct)
+    {
+        return Ok(
+            (await planningInputs.PlanningAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct)).ToResponse()
+        );
+    }
 
     /// <summary>Create enrollment. Uses durable Scheduling eligibility coordination.</summary>
     [HttpPost("enrollments", Name = "createEnrollment")]

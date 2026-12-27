@@ -17,8 +17,9 @@ public static class CommandRules
     /// The request is hashed as its record is written, property names included, so a command keeps its fingerprint
     /// only while the record keeps its shape.
     /// </summary>
-    public static string Fingerprint<T>(string command, Guid? id, T request, SchoolActor actor) =>
-        Convert.ToHexStringLower(
+    public static string Fingerprint<T>(string command, Guid? id, T request, SchoolActor actor)
+    {
+        return Convert.ToHexStringLower(
             SHA256.HashData(
                 JsonSerializer.SerializeToUtf8Bytes(
                     new
@@ -33,4 +34,5 @@ public static class CommandRules
                 )
             )
         );
+    }
 }

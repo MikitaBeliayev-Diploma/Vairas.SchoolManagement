@@ -101,8 +101,10 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
     }
 
     [Test]
-    public void Invalid_membership_shape_is_rejected() =>
+    public void Invalid_membership_shape_is_rejected()
+    {
         Expect.ThrowsBusinessAsync(async () =>
             await VehicleAuthority.VehicleAuthorityAsync(new(School, Branch, null, null, Guid.NewGuid()), default)
         );
+    }
 }

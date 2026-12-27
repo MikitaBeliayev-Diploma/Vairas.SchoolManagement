@@ -8,7 +8,7 @@ public sealed class UserActivityClient(IDependencyClient transport, IOptions<Dep
     public async Task RequireActiveAsync(Guid id, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        var status = await transport.SendAsync<Status>(
+        var status = await transport.SendAsync<UserStatusResponse>(
             options.UserManagementBaseUrl,
             $"internal/v1/users/{id:D}/status",
             null,
@@ -43,14 +43,16 @@ public sealed class UserActivityClient(IDependencyClient transport, IOptions<Dep
         return binding;
     }
 
-    public Task<UserRoleProfiles> RoleProfilesAsync(Guid userId, CancellationToken ct) =>
-        transport.SendAsync<UserRoleProfiles>(
+    public Task<UserRoleProfiles> RoleProfilesAsync(Guid userId, CancellationToken ct)
+    {
+        return transport.SendAsync<UserRoleProfiles>(
             options.UserManagementBaseUrl,
             $"internal/v1/users/{userId:D}/role-profiles",
             null,
             null,
             ct
         );
+    }
 
     public async Task<IReadOnlyList<PersonName>> NamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
@@ -74,6 +76,4 @@ public sealed class UserActivityClient(IDependencyClient transport, IOptions<Dep
         }
         return result;
     }
-
-    private sealed record Status(Guid UserId, bool Active);
 }

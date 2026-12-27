@@ -5,8 +5,8 @@ public sealed class AssistantAccessController(IAssistantAccessService service) :
 {
     /// <summary>Read the current membership epoch without chat contents or membership listings.</summary>
     [HttpPost(Name = "getAssistantAccess")]
-    public async Task<ActionResult<AssistantAccessResponse>> Read(
-        AssistantAccessRequest request,
-        CancellationToken ct
-    ) => Ok((await service.ReadAsync(request.ToCommand(), ct)).ToResponse());
+    public async Task<ActionResult<AssistantAccessResponse>> Read(AssistantAccessRequest request, CancellationToken ct)
+    {
+        return Ok((await service.ReadAsync(request.ToCommand(), ct)).ToResponse());
+    }
 }

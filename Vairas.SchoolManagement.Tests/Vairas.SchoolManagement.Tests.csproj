@@ -19,6 +19,6 @@
     <ProjectReference Include="../../Vairas.UserManagement/Vairas.UserManagement/Vairas.UserManagement.csproj" Aliases="UserManagement" Condition="'$(EnableServiceIntegrationTests)' == 'true'" />
   </ItemGroup>
   <ItemGroup Condition="'$(EnableServiceIntegrationTests)' != 'true'">
-    <Compile Remove="Api/**;Database/SchoolDatabaseTests.cs;SharedTestEnvironment.cs;Infrastructure/IntegrationTestBase.cs;Infrastructure/IntegrationEnvironment.cs;Infrastructure/TestUser.cs;Infrastructure/ConfiguredFactory.cs;Infrastructure/ServiceUsings.cs" />
+    <Compile Remove="Api/**;Database/SchoolDatabaseTests.cs;SharedTestEnvironment.cs;Infrastructure/IntegrationTestBase.cs;Infrastructure/IntegrationEnvironment.cs;Infrastructure/IntegrationBridge.cs;Infrastructure/TestUser.cs;Infrastructure/ConfiguredFactory.cs;Infrastructure/ServiceUsings.cs" />
   </ItemGroup>
 </Project>

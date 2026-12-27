@@ -109,13 +109,17 @@ public sealed class SchoolAdmission(
         }
     }
 
-    public async Task<bool> HasPendingCoordinationAsync(CancellationToken ct) =>
-        (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0;
+    public async Task<bool> HasPendingCoordinationAsync(CancellationToken ct)
+    {
+        return (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0;
+    }
 
-    public async Task<SchoolMembership?> FindAdministratorAsync(Guid user, DateTimeOffset now, CancellationToken ct) =>
-        (await membershipRepository.ListOfUserInRoleAsync(user, SchoolRole.Administrator, ct)).SingleOrDefault(x =>
-            SchoolRules.Effective(x, now)
+    public async Task<SchoolMembership?> FindAdministratorAsync(Guid user, DateTimeOffset now, CancellationToken ct)
+    {
+        return (await membershipRepository.ListOfUserInRoleAsync(user, SchoolRole.Administrator, ct)).SingleOrDefault(
+            x => SchoolRules.Effective(x, now)
         );
+    }
 
     public async Task<bool> CanSeeGroupAsync(Guid group, SchoolActor actor, CancellationToken ct)
     {

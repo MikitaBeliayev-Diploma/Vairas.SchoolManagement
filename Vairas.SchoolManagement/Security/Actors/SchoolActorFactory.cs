@@ -25,7 +25,7 @@ public sealed class SchoolActorFactory(
         }
 
         var started = clock.GetUtcNow();
-        var binding = await transport.SendAsync<Session>(
+        var binding = await transport.SendAsync<SessionValidationResponse>(
             options.AuthBaseUrl,
             "internal/v1/sessions/validate",
             new { identityId = identity, sessionId = session },
@@ -49,14 +49,14 @@ public sealed class SchoolActorFactory(
         }
 
         var profile = ReadPreviewDelegation.Marked(user)
-            ? await transport.SendAsync<SelfProfile>(
+            ? await transport.SendAsync<ActorProfileResponse>(
                 options.UserManagementBaseUrl,
                 "internal/v1/profiles/assistant-actor",
                 new { identityId = identity, sessionId = session },
                 null,
                 ct
             )
-            : await transport.SendAsync<SelfProfile>(
+            : await transport.SendAsync<ActorProfileResponse>(
                 options.UserManagementBaseUrl,
                 "api/v1/users/me",
                 null,
@@ -79,14 +79,4 @@ public sealed class SchoolActorFactory(
         CommandRules.Fresh(actor, clock.GetUtcNow());
         return actor;
     }
-
-    private sealed record Session(bool Active, Guid IdentityId, Guid SessionId, DateTimeOffset ValidUntil);
-
-    private sealed record SelfProfile(
-        Guid UserId,
-        string Status,
-        Guid? StudentId,
-        Guid? TeacherId,
-        Guid? AdministratorId
-    );
 }

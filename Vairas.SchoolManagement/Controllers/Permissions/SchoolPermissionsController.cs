@@ -15,8 +15,9 @@ public sealed class SchoolPermissionsController(
         GrantPermissionRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await changes.ChangeAsync(
                     schoolId,
@@ -27,6 +28,7 @@ public sealed class SchoolPermissionsController(
                 )
             ).ToResponse()
         );
+    }
 
     /// <summary>Revoke an exact permission grant with an accountable reason.</summary>
     [HttpPost("permission-grants/{grantId:guid}/revocation")]
@@ -54,16 +56,14 @@ public sealed class SchoolPermissionsController(
 
     /// <summary>Read only the caller's coordination outcome or a configured operator's scope.</summary>
     [HttpGet("activation-operations/{operationId:guid}")]
-    public async Task<ActionResult<SchoolChangeResponse>> Outcome(
-        Guid schoolId,
-        Guid operationId,
-        CancellationToken ct
-    ) =>
-        Ok(
+    public async Task<ActionResult<SchoolChangeResponse>> Outcome(Guid schoolId, Guid operationId, CancellationToken ct)
+    {
+        return Ok(
             (
                 await changes.OutcomeAsync(schoolId, operationId, await actors.CreateAsync(HttpContext, ct), ct)
             ).ToResponse()
         );
+    }
 
     /// <summary>Platform operator aborts only an intent with no local School commit; unknown Scheduling outcomes retain protection.</summary>
     [HttpPost("activation-operations/{operationId:guid}/abort")]
@@ -72,8 +72,9 @@ public sealed class SchoolPermissionsController(
         Guid operationId,
         RevokePermissionRequest request,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await coordinator.AbortAsync(
                     schoolId,
@@ -84,6 +85,7 @@ public sealed class SchoolPermissionsController(
                 )
             ).ToResponse()
         );
+    }
 
     /// <summary>Remove one group association through the same durable reservation protocol.</summary>
     [HttpPost("enrollments/{enrollmentId:guid}/group-removal")]
@@ -93,8 +95,9 @@ public sealed class SchoolPermissionsController(
         GroupAssignmentRequest request,
         [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
-    ) =>
-        Ok(
+    )
+    {
+        return Ok(
             (
                 await changes.ChangeAsync(
                     schoolId,
@@ -110,4 +113,5 @@ public sealed class SchoolPermissionsController(
                 )
             ).ToResponse()
         );
+    }
 }

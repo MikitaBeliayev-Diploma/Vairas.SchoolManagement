@@ -4,8 +4,9 @@ namespace Vairas.SchoolManagement.Tests.Infrastructure;
 // is active. The probe adds no API endpoint and never queries the database.
 public sealed class TokenRequestProbe : IStartupFilter
 {
-    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
-        app =>
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+    {
+        return app =>
         {
             app.Use(
                 async (http, continuation) =>
@@ -24,4 +25,5 @@ public sealed class TokenRequestProbe : IStartupFilter
             );
             next(app);
         };
+    }
 }

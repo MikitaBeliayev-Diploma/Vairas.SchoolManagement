@@ -65,21 +65,30 @@ public sealed class SchoolSchedulingClient(
         }
     }
 
-    public Task<SchedulingTransitionOutcome> PrepareAsync(SchedulingTransition request, CancellationToken ct) =>
-        Send<SchedulingTransitionOutcome>(options.BaseUrl, "internal/v1/school-eligibility-operations", request, ct);
+    public Task<SchedulingTransitionOutcome> PrepareAsync(SchedulingTransition request, CancellationToken ct)
+    {
+        return Send<SchedulingTransitionOutcome>(
+            options.BaseUrl,
+            "internal/v1/school-eligibility-operations",
+            request,
+            ct
+        );
+    }
 
     public Task<SchedulingTransitionOutcome> FinishAsync(
         Guid school,
         Guid operation,
         string decision,
         CancellationToken ct
-    ) =>
-        Send<SchedulingTransitionOutcome>(
+    )
+    {
+        return Send<SchedulingTransitionOutcome>(
             options.BaseUrl,
             $"internal/v1/school-eligibility-operations/{operation:D}/{decision}?schoolId={school:D}",
             new { },
             ct
         );
+    }
 
     public async Task<IReadOnlyList<SchedulingImpact>> ImpactsAsync(
         Guid school,
@@ -87,13 +96,15 @@ public sealed class SchoolSchedulingClient(
         Guid target,
         DateTimeOffset from,
         CancellationToken ct
-    ) =>
-        await Send<SchedulingImpact[]>(
+    )
+    {
+        return await Send<SchedulingImpact[]>(
             options.BaseUrl,
             $"internal/v1/schools/{school:D}/lesson-impacts?targetKind={Uri.EscapeDataString(kind)}&targetId={target:D}&from={Uri.EscapeDataString(from.ToString("O"))}",
             null,
             ct
         );
+    }
 
     public async Task ValidateProgrammeAsync(
         Guid school,
@@ -103,7 +114,7 @@ public sealed class SchoolSchedulingClient(
         CancellationToken ct
     )
     {
-        var result = await Send<ProgrammeDecision>(
+        var result = await Send<ProgrammeDecisionResponse>(
             options.LearningBaseUrl,
             "internal/v1/scheduling/programme-applicability",
             new
@@ -132,13 +143,4 @@ public sealed class SchoolSchedulingClient(
             throw new ConflictException(FailureReasons.ProgrammeNotApplicable);
         }
     }
-
-    private sealed record ProgrammeDecision(
-        bool Allowed,
-        Guid SchoolId,
-        Guid EnrollmentId,
-        Guid GroupId,
-        Guid ProgramVersionId,
-        DateTimeOffset ValidUntil
-    );
 }

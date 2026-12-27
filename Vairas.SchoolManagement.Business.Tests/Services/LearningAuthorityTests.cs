@@ -31,7 +31,8 @@ public sealed class LearningAuthorityTests : BusinessFixture
         return base.Member(user, role);
     }
 
-    private void InGroup() =>
+    private void InGroup()
+    {
         Store.Rows.Add(
             new StudentGroupMembership
             {
@@ -44,9 +45,12 @@ public sealed class LearningAuthorityTests : BusinessFixture
                 JoinedAt = Clock.Now.AddDays(-1),
             }
         );
+    }
 
-    private Task<LearningAuthorityDto> Read() =>
-        Learning.AuthorityAsync(new(School, Target, Enrollment, Teacher), default);
+    private Task<LearningAuthorityDto> Read()
+    {
+        return Learning.AuthorityAsync(new(School, Target, Enrollment, Teacher), default);
+    }
 
     [Test]
     public async Task Currently_assigned_teacher_is_admitted_without_administrator_or_assessor_rights()

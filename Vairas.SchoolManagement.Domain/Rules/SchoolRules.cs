@@ -19,12 +19,17 @@ public static class SchoolRules
         }
     }
 
-    public static string Text(string? text, int max) =>
-        text is null || string.IsNullOrWhiteSpace(text) || text.Trim().Length > max
+    public static string Text(string? text, int max)
+    {
+        return text is null || string.IsNullOrWhiteSpace(text) || text.Trim().Length > max
             ? throw new BadRequestException(FailureReasons.ValidationFailed)
             : text.Trim();
+    }
 
-    public static string? Optional(string? text, int max) => text is null ? null : Text(text, max);
+    public static string? Optional(string? text, int max)
+    {
+        return text is null ? null : Text(text, max);
+    }
 
     /// <summary>
     /// The driving licence categories of Directive 2006/126/EC, Article 4. An enrollment names exactly one of them; any other
@@ -69,15 +74,21 @@ public static class SchoolRules
         }
     }
 
-    public static bool Covers(DateTimeOffset start, DateTimeOffset? end, DateTimeOffset from, DateTimeOffset to) =>
-        start <= from && (end is null || end >= to);
+    public static bool Covers(DateTimeOffset start, DateTimeOffset? end, DateTimeOffset from, DateTimeOffset to)
+    {
+        return start <= from && (end is null || end >= to);
+    }
 
-    public static bool Effective(SchoolMembership row, DateTimeOffset now) =>
-        Effective(row.StartedAt, row.EndedAt, now);
+    public static bool Effective(SchoolMembership row, DateTimeOffset now)
+    {
+        return Effective(row.StartedAt, row.EndedAt, now);
+    }
 
     /// <summary>Something that started and may have ended is in effect from its start up to, not including, its end.</summary>
-    public static bool Effective(DateTimeOffset startedAt, DateTimeOffset? endedAt, DateTimeOffset now) =>
-        startedAt <= now && (endedAt is null || endedAt > now);
+    public static bool Effective(DateTimeOffset startedAt, DateTimeOffset? endedAt, DateTimeOffset now)
+    {
+        return startedAt <= now && (endedAt is null || endedAt > now);
+    }
 
     public static void Interval(DateTimeOffset from, DateTimeOffset to)
     {

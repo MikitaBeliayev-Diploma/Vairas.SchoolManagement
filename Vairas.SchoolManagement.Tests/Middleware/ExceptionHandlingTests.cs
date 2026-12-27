@@ -45,7 +45,9 @@ public sealed class ExceptionHandlingTests
         Assert.That(body, Does.Contain("\"title\":\"The operation could not be completed.\""));
     }
 
-    private static IEnumerable<(VairasBaseException, int, string)> Kinds() =>
+    private static IEnumerable<(VairasBaseException, int, string)> Kinds()
+    {
+        return
         [
             (new BadRequestException(Reason("VALIDATION_FAILED")), 400, "VALIDATION_FAILED"),
             (new UnauthorizedException(Reason("SESSION_INVALID")), 401, "AUTHENTICATION_REQUIRED"),
@@ -56,10 +58,16 @@ public sealed class ExceptionHandlingTests
             (new UnprocessableEntityException(Reason("ASSESSMENT_NOT_READY")), 422, "BUSINESS_RULE_REJECTED"),
             (new ServiceUnavailableException(Reason("DEPENDENCY_UNAVAILABLE")), 503, "DEPENDENCY_UNAVAILABLE"),
         ];
+    }
 
-    private static FailureReason Reason(string code) => new(code, "The operation could not be completed.");
+    private static FailureReason Reason(string code)
+    {
+        return new(code, "The operation could not be completed.");
+    }
 
-    private static IEnumerable<(VairasBaseException, int)> Categories() =>
+    private static IEnumerable<(VairasBaseException, int)> Categories()
+    {
+        return
         [
             (new BadRequestException(Reason("VALIDATION_FAILED")), 400),
             (new UnauthorizedException(Reason("SESSION_INVALID")), 401),
@@ -70,6 +78,7 @@ public sealed class ExceptionHandlingTests
             (new ServiceUnavailableException(Reason("DEPENDENCY_UNAVAILABLE")), 503),
             (new GoneException(Reason("INVITATION_EXPIRED")), 410),
         ];
+    }
 
     [Test]
     public async Task Unexpected_failures_are_a_generic_500_without_internal_details()

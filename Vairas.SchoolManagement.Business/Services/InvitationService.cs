@@ -22,9 +22,11 @@ public sealed class InvitationService(
         return i.ToDto(status, await unitOfWork.NowAsync(ct));
     }
 
-    private async Task<bool> CanIssueAsync(SchoolRole role, Guid actor, DateTimeOffset now, CancellationToken ct) =>
-        access.IsPlatformOperator(actor)
-        || role != SchoolRole.Administrator && await admission.FindAdministratorAsync(actor, now, ct) is not null;
+    private async Task<bool> CanIssueAsync(SchoolRole role, Guid actor, DateTimeOffset now, CancellationToken ct)
+    {
+        return access.IsPlatformOperator(actor)
+            || role != SchoolRole.Administrator && await admission.FindAdministratorAsync(actor, now, ct) is not null;
+    }
 
     public async Task<MutationDto<InvitationDto>> IssueAsync(
         Guid school,

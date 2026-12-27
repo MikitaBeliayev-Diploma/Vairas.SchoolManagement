@@ -3,8 +3,10 @@ namespace Vairas.SchoolManagement.Business.Tests.Services;
 [TestFixture, Category("Unit")]
 public sealed class MembershipReviewTests : BusinessFixture
 {
-    private UserDeactivatedEvent Event(Guid user, Guid? id = null, long revision = 2, char fingerprint = 'a') =>
-        new(id ?? Guid.NewGuid(), user, revision, Clock.Now, new string(fingerprint, 64));
+    private UserDeactivatedEvent Event(Guid user, Guid? id = null, long revision = 2, char fingerprint = 'a')
+    {
+        return new(id ?? Guid.NewGuid(), user, revision, Clock.Now, new string(fingerprint, 64));
+    }
 
     [Test]
     public async Task Deactivated_member_raises_reviews_for_effective_memberships_and_active_enrollments_only()

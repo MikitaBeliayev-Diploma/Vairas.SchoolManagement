@@ -2,8 +2,9 @@ namespace Vairas.SchoolManagement.Persistence;
 
 public sealed class DesignTimeFactory : IDesignTimeDbContextFactory<SchoolDbContext>
 {
-    public SchoolDbContext CreateDbContext(string[] args) =>
-        new(
+    public SchoolDbContext CreateDbContext(string[] args)
+    {
+        return new(
             new DbContextOptionsBuilder<SchoolDbContext>()
                 .UseSchool(
                     Environment.GetEnvironmentVariable("VAIRAS_MIGRATION_CONNECTION")
@@ -11,4 +12,5 @@ public sealed class DesignTimeFactory : IDesignTimeDbContextFactory<SchoolDbCont
                 )
                 .Options
         );
+    }
 }

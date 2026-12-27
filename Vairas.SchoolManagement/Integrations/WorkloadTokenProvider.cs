@@ -10,7 +10,10 @@ public sealed class WorkloadTokenProvider(
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Dictionary<string, (string Token, DateTimeOffset Expires)> cache = new(StringComparer.Ordinal);
 
-    public Task<string> GetAsync(CancellationToken ct) => GetAsync(options.Scope, ct);
+    public Task<string> GetAsync(CancellationToken ct)
+    {
+        return GetAsync(options.Scope, ct);
+    }
 
     public async Task<string> GetAsync(string scope, CancellationToken ct)
     {
@@ -43,7 +46,7 @@ public sealed class WorkloadTokenProvider(
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
-            var value = await response.Content.ReadFromJsonAsync<Token>(ct);
+            var value = await response.Content.ReadFromJsonAsync<WorkloadTokenResponse>(ct);
             if (
                 value is null
                 || string.IsNullOrWhiteSpace(value.AccessToken)
@@ -70,11 +73,8 @@ public sealed class WorkloadTokenProvider(
         }
     }
 
-    public void Dispose() => gate.Dispose();
-
-    private sealed record Token(
-        [property: JsonPropertyName("access_token")] string AccessToken,
-        [property: JsonPropertyName("token_type")] string TokenType,
-        [property: JsonPropertyName("expires_in")] int ExpiresIn
-    );
+    public void Dispose()
+    {
+        gate.Dispose();
+    }
 }

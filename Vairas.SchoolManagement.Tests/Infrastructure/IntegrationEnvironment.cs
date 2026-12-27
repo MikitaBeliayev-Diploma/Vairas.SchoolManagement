@@ -37,8 +37,10 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
     public static string Root => IntegrationRoot.Path;
     public static string Backend => Path.GetDirectoryName(Root)!;
 
-    public SchoolDbContext OwnerDb() =>
-        new(new DbContextOptionsBuilder<SchoolDbContext>().UseSchool(SchoolOwner).Options);
+    public SchoolDbContext OwnerDb()
+    {
+        return new(new DbContextOptionsBuilder<SchoolDbContext>().UseSchool(SchoolOwner).Options);
+    }
 
     public async Task StartAsync()
     {
@@ -172,7 +174,9 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
                     "profiles.names.read",
                 ]
             );
-            services.AddHttpClient("dependencies").ConfigurePrimaryHttpMessageHandler(() => new Bridge(this));
+            services
+                .AddHttpClient("dependencies")
+                .ConfigurePrimaryHttpMessageHandler(() => new IntegrationBridge(this));
             ConfigureJwt(services);
             ConfigureUsers?.Invoke(services);
         });
@@ -193,7 +197,9 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         ConfigureSchool?.Invoke(schoolConfig);
         Factory = new(Path.Combine(Root, "Vairas.SchoolManagement"), schoolConfig, services =>
         {
-            services.AddHttpClient("dependencies").ConfigurePrimaryHttpMessageHandler(() => new Bridge(this));
+            services
+                .AddHttpClient("dependencies")
+                .ConfigurePrimaryHttpMessageHandler(() => new IntegrationBridge(this));
             ConfigureJwt(services);
         });
         Client = Factory.CreateClient(new() { BaseAddress = new Uri("https://localhost:7200") });
@@ -349,7 +355,10 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         TestUser? user,
         object? body = null,
         Guid? op = null
-    ) => Send(Client, method, path, user?.Tokens.AccessToken, body, op);
+    )
+    {
+        return Send(Client, method, path, user?.Tokens.AccessToken, body, op);
+    }
 
     public static async Task<HttpResponseMessage> Send(
         HttpClient client,
@@ -481,48 +490,6 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         if (container is not null)
         {
             await container.DisposeAsync();
-        }
-    }
-
-    private sealed class Bridge(IntegrationEnvironment env) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            if (request.RequestUri!.Host != "localhost")
-            {
-                throw new HttpRequestException("Unexpected integration host.");
-            }
-
-            var port = request.RequestUri.Port;
-            if (port == 7100 && env.FailAuth || port == 7001 && env.FailUsers)
-            {
-                return new(HttpStatusCode.ServiceUnavailable);
-            }
-
-            var client = port switch
-            {
-                7100 => env.Auth,
-                7001 => env.Users,
-                7200 => env.Client,
-                7300 => env.Scheduling ?? throw new HttpRequestException("Scheduling test pipeline is not attached."),
-                7500 => env.Learning ?? throw new HttpRequestException("Learning test pipeline is not attached."),
-                _ => throw new HttpRequestException("Unexpected integration port."),
-            };
-            using var forward = new HttpRequestMessage(request.Method, request.RequestUri);
-            foreach (var h in request.Headers)
-            {
-                forward.Headers.TryAddWithoutValidation(h.Key, h.Value);
-            }
-
-            if (request.Content is not null)
-            {
-                forward.Content = new ByteArrayContent(await request.Content.ReadAsByteArrayAsync(ct));
-                foreach (var h in request.Content.Headers)
-                {
-                    forward.Content.Headers.TryAddWithoutValidation(h.Key, h.Value);
-                }
-            }
-            return await client.SendAsync(forward, ct);
         }
     }
 }
