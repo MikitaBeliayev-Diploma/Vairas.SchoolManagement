@@ -166,6 +166,10 @@ public sealed class InvitationService(
         return new(items, next, await unitOfWork.NowAsync(ct));
     }
 
+    /// <summary>
+    /// The invitations addressed to the actor, in every school or in one, oldest first, a page at a time. Each
+    /// school is read in a transaction of its own and the pages are merged in the order of the cursor.
+    /// </summary>
     public async Task<InvitationListResponse> MyInvitationsAsync(
         Guid? school,
         int limit,
@@ -185,60 +189,18 @@ public sealed class InvitationService(
             SchoolRules.Id(school.Value);
         }
 
-        InvitationCursor? after = null;
-        if (cursor is not null)
-        {
-            try
-            {
-                if (cursor.Length > 512)
-                {
-                    throw new BadRequestException(FailureReasons.ValidationFailed);
-                }
-
-                after = JsonSerializer.Deserialize<InvitationCursor>(Convert.FromBase64String(cursor))
-                    ?? throw new BadRequestException(FailureReasons.ValidationFailed);
-                SchoolRules.Id(after.School);
-                SchoolRules.Id(after.Id);
-            }
-            catch (Exception e) when (e is FormatException or JsonException)
-            {
-                throw new BadRequestException(FailureReasons.ValidationFailed);
-            }
-        }
+        var after = cursor is null ? null : ReadCursor(cursor);
         var result = new List<InvitationResponse>();
         var schools = school.HasValue
             ? new[] { school.Value }
             : await schoolRepository.ListIdsOfUserAsync(actor.UserId, actor.StudentId, ct);
-        foreach (var sid in schools)
+        foreach (var schoolId in schools)
         {
-            await using var transaction = await admission.OpenForInvitationAsync(sid, actor, write: false, ct);
-            // Each scoped query returns at most one page plus a sentinel. No school can
-            // contribute a later row to the global page before its own first limit+1 rows.
-            var invitations = await invitationRepository.ListPageOfTargetAsync(actor.UserId, limit + 1, after, ct);
-            var acceptedIds = invitations
-                .Where(x => x.AcceptedOperationId.HasValue)
-                .Select(x => x.AcceptedOperationId!.Value)
-                .ToArray();
-            var outcomes =
-                acceptedIds.Length == 0
-                    ? new Dictionary<Guid, OperationStatus>()
-                    : (await operationRepository.ListByIdsAsync(acceptedIds, ct)).ToDictionary(
-                        x => x.OperationId,
-                        x => x.Status
-                    );
-            var now = await unitOfWork.NowAsync(ct);
-            result.AddRange(
-                invitations.Select(i =>
-                    SchoolRules.Invitation(
-                        i,
-                        i.AcceptedOperationId is Guid accepted && outcomes.TryGetValue(accepted, out var status)
-                            ? status
-                            : null,
-                        now
-                    )
-                )
-            );
+            // Each school gives at most one page and one row more. No school can contribute a later row to the
+            // merged page before its own first limit + 1 rows.
+            result.AddRange(await PageOfSchoolAsync(schoolId, limit + 1, after, actor, ct));
         }
+
         var ordered = result
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.SchoolId)
@@ -247,16 +209,73 @@ public sealed class InvitationService(
             .ToArray();
         var items = ordered.Take(limit).ToArray();
         var last = items.LastOrDefault();
-        var next =
-            ordered.Length > limit && last is not null
-                ? Convert.ToBase64String(
-                    JsonSerializer.SerializeToUtf8Bytes(
-                        new InvitationCursor(last.CreatedAt, last.SchoolId, last.InvitationId)
-                    )
-                )
-                : null;
+        var next = ordered.Length > limit && last is not null ? WriteCursor(last) : null;
         SchoolRules.Fresh(actor, clock.GetUtcNow());
         return new(items, next, clock.GetUtcNow());
+    }
+
+    private async Task<IEnumerable<InvitationResponse>> PageOfSchoolAsync(
+        Guid school,
+        int take,
+        InvitationCursor? after,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: false, ct);
+        var invitations = await invitationRepository.ListPageOfTargetAsync(actor.UserId, take, after, ct);
+        var acceptedIds = invitations
+            .Where(x => x.AcceptedOperationId.HasValue)
+            .Select(x => x.AcceptedOperationId!.Value)
+            .ToArray();
+        var outcomes =
+            acceptedIds.Length == 0
+                ? new Dictionary<Guid, OperationStatus>()
+                : (await operationRepository.ListByIdsAsync(acceptedIds, ct)).ToDictionary(
+                    x => x.OperationId,
+                    x => x.Status
+                );
+        var now = await unitOfWork.NowAsync(ct);
+        return invitations
+            .Select(i =>
+                SchoolRules.Invitation(
+                    i,
+                    i.AcceptedOperationId is Guid accepted && outcomes.TryGetValue(accepted, out var status)
+                        ? status
+                        : null,
+                    now
+                )
+            )
+            .ToArray();
+    }
+
+    /// <summary>The cursor is the place of the last invitation of a page, as base64 of its JSON.</summary>
+    private static InvitationCursor ReadCursor(string cursor)
+    {
+        try
+        {
+            if (cursor.Length > 512)
+            {
+                throw new BadRequestException(FailureReasons.ValidationFailed);
+            }
+
+            var after = JsonSerializer.Deserialize<InvitationCursor>(Convert.FromBase64String(cursor))
+                ?? throw new BadRequestException(FailureReasons.ValidationFailed);
+            SchoolRules.Id(after.School);
+            SchoolRules.Id(after.Id);
+            return after;
+        }
+        catch (Exception e) when (e is FormatException or JsonException)
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
+    }
+
+    private static string WriteCursor(InvitationResponse last)
+    {
+        return Convert.ToBase64String(
+            JsonSerializer.SerializeToUtf8Bytes(new InvitationCursor(last.CreatedAt, last.SchoolId, last.InvitationId))
+        );
     }
 
     public async Task<MutationResponse<InvitationResponse>> RevokeAsync(

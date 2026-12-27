@@ -9,63 +9,29 @@ public sealed class VehicleAuthorityService(
     TimeProvider clock
 ) : IVehicleAuthorityService
 {
+    /// <summary>
+    /// Tells VehicleManagement whether a school, a branch, an administrator and a teacher are what a command about a
+    /// vehicle needs them to be. Only what the request names is checked. The answer holds for thirty seconds, or
+    /// until a membership it rests on ends, whichever comes first.
+    /// </summary>
     public async Task<VehicleAuthorityResponse> VehicleAuthorityAsync(
         VehicleAuthorityRequest request,
         CancellationToken ct
     )
     {
-        SchoolRules.Id(request.SchoolId);
-        foreach (
-            var id in new[] { request.BranchId, request.ActorUserId, request.TeacherId, request.SchoolMembershipId }
-        )
-        {
-            if (id.HasValue)
-            {
-                SchoolRules.Id(id.Value);
-            }
-        }
-
-        if (request.SchoolMembershipId.HasValue && !request.TeacherId.HasValue)
-        {
-            throw new BadRequestException(FailureReasons.ValidationFailed);
-        }
-
+        Validate(request);
         var deadline = clock.GetUtcNow().AddSeconds(30);
-        ProfileBinding? binding = null;
         if (request.ActorUserId is Guid actor)
         {
             await activity.RequireActiveAsync(actor, ct);
         }
 
-        if (request.TeacherId is Guid teacher)
-        {
-            binding = await activity.BindingAsync("Teacher", teacher, ct);
-            if (binding.Kind != "Teacher" || binding.ProfileId != teacher || binding.UserId == Guid.Empty)
-            {
-                throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-            }
-
-            if (binding.Active)
-            {
-                try
-                {
-                    await activity.RequireActiveAsync(binding.UserId, ct);
-                }
-                catch (ForbiddenException)
-                {
-                    binding = binding with { Active = false };
-                }
-            }
-        }
+        ProfileBinding? binding = request.TeacherId is Guid teacherId ? await TeacherBindingAsync(teacherId, ct) : null;
         // All remote checks finish before the local snapshot. No School lock spans RPC.
         await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
         var now = await unitOfWork.NowAsync(ct);
-        var school = await schoolRepository.FindAsync(request.SchoolId, ct);
-        if (school is null)
-        {
-            throw new NotFoundException(FailureReasons.NotFound);
-        }
-
+        var school = await schoolRepository.FindAsync(request.SchoolId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         Branch? branch = request.BranchId is Guid branchId
             ? await schoolRepository.FindBranchAsync(branchId, ct)
             : null;
@@ -116,5 +82,52 @@ public sealed class VehicleAuthorityService(
             allowed ? member?.Revision : null,
             until
         );
+    }
+
+    private static void Validate(VehicleAuthorityRequest request)
+    {
+        SchoolRules.Id(request.SchoolId);
+        foreach (
+            var id in new[] { request.BranchId, request.ActorUserId, request.TeacherId, request.SchoolMembershipId }
+        )
+        {
+            if (id.HasValue)
+            {
+                SchoolRules.Id(id.Value);
+            }
+        }
+
+        if (request.SchoolMembershipId.HasValue && !request.TeacherId.HasValue)
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
+    }
+
+    /// <summary>
+    /// The user behind the teacher profile. A teacher whose account is no longer active is an answer of "not
+    /// allowed", not a failure; a binding that does not describe that teacher is a failure of the owner of users.
+    /// </summary>
+    private async Task<ProfileBinding> TeacherBindingAsync(Guid teacherId, CancellationToken ct)
+    {
+        var binding = await activity.BindingAsync("Teacher", teacherId, ct);
+        if (binding.Kind != "Teacher" || binding.ProfileId != teacherId || binding.UserId == Guid.Empty)
+        {
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        }
+
+        if (!binding.Active)
+        {
+            return binding;
+        }
+
+        try
+        {
+            await activity.RequireActiveAsync(binding.UserId, ct);
+            return binding;
+        }
+        catch (ForbiddenException)
+        {
+            return binding with { Active = false };
+        }
     }
 }

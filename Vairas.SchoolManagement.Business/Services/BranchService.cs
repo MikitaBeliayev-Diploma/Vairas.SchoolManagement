@@ -41,21 +41,7 @@ public sealed class BranchService(
             SchoolRules.Id(id.Value);
             SchoolRules.Revision(expected);
         }
-        request = new(
-            SchoolRules.Text(request.Name, 200),
-            SchoolRules.Optional(request.AddressLine, 300),
-            SchoolRules.Optional(request.City, 120),
-            SchoolRules.Optional(request.PostalCode, 30),
-            SchoolRules.Optional(request.CountryCode, 2)?.ToUpperInvariant()
-        );
-        if (
-            request.CountryCode is not null
-            && (request.CountryCode.Length != 2 || request.CountryCode.Any(c => c is < 'A' or > 'Z'))
-        )
-        {
-            throw new BadRequestException(FailureReasons.ValidationFailed);
-        }
-
+        request = Normalize(request);
         var command = id.HasValue ? "UpdateBranch" : "CreateBranch";
         var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
@@ -112,5 +98,26 @@ public sealed class BranchService(
         );
         await journal.CommitAsync(transaction, actor, ct);
         return new(operation, SchoolRules.Branch(row), false);
+    }
+
+    /// <summary>Texts are trimmed and the country is two capital letters. The fingerprint is taken of the result.</summary>
+    private static CreateBranchRequest Normalize(CreateBranchRequest request)
+    {
+        var normalized = new CreateBranchRequest(
+            SchoolRules.Text(request.Name, 200),
+            SchoolRules.Optional(request.AddressLine, 300),
+            SchoolRules.Optional(request.City, 120),
+            SchoolRules.Optional(request.PostalCode, 30),
+            SchoolRules.Optional(request.CountryCode, 2)?.ToUpperInvariant()
+        );
+        if (
+            normalized.CountryCode is not null
+            && (normalized.CountryCode.Length != 2 || normalized.CountryCode.Any(c => c is < 'A' or > 'Z'))
+        )
+        {
+            throw new BadRequestException(FailureReasons.ValidationFailed);
+        }
+
+        return normalized;
     }
 }

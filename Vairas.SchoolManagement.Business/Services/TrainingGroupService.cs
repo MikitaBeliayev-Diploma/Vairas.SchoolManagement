@@ -127,33 +127,9 @@ public sealed class TrainingGroupService(
         }
         else
         {
-            if (request.BranchId is Guid branch && await schoolRepository.FindActiveBranchAsync(branch, ct) is null)
-            {
-                throw new NotFoundException(FailureReasons.NotFound);
-            }
-
-            row = new()
-            {
-                GroupId = Guid.NewGuid(),
-                SchoolId = school,
-                BranchId = request.BranchId,
-                CategoryCode = request.CategoryCode,
-                StartedAt = await unitOfWork.NowAsync(ct),
-                Revision = 1,
-                MembershipRevision = 1,
-            };
-            trainingGroupRepository.Add(row);
-            trainingGroupRepository.Add(
-                new GroupRosterRevision
-                {
-                    GroupId = row.GroupId,
-                    SchoolId = school,
-                    MembershipRevision = 1,
-                    RecordedAt = row.StartedAt,
-                    OperationId = operation,
-                }
-            );
+            row = await AddGroupAsync(school, operation, request, ct);
         }
+
         row.Name = request.Name;
         row.LastOperationId = operation;
         journal.Record(
@@ -170,5 +146,42 @@ public sealed class TrainingGroupService(
         );
         await journal.CommitAsync(transaction, actor, ct);
         return new(operation, SchoolRules.Group(row), false);
+    }
+
+    /// <summary>A new group starts now, in an active branch if it names one, with the first revision of an empty roster.</summary>
+    private async Task<TrainingGroup> AddGroupAsync(
+        Guid school,
+        Guid operation,
+        CreateGroupRequest request,
+        CancellationToken ct
+    )
+    {
+        if (request.BranchId is Guid branchId && await schoolRepository.FindActiveBranchAsync(branchId, ct) is null)
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+
+        var group = new TrainingGroup
+        {
+            GroupId = Guid.NewGuid(),
+            SchoolId = school,
+            BranchId = request.BranchId,
+            CategoryCode = request.CategoryCode,
+            StartedAt = await unitOfWork.NowAsync(ct),
+            Revision = 1,
+            MembershipRevision = 1,
+        };
+        trainingGroupRepository.Add(group);
+        trainingGroupRepository.Add(
+            new GroupRosterRevision
+            {
+                GroupId = group.GroupId,
+                SchoolId = school,
+                MembershipRevision = 1,
+                RecordedAt = group.StartedAt,
+                OperationId = operation,
+            }
+        );
+        return group;
     }
 }

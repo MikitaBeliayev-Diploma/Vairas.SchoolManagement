@@ -77,6 +77,11 @@ public sealed class SchedulingEligibilityService(
         );
     }
 
+    /// <summary>
+    /// Whether the learner of an enrollment can be given a lesson by a teacher. The owner of users is asked between
+    /// two reads, so no transaction is open during those calls, and the second read refuses an enrollment that has
+    /// changed in between. The whole answer has thirty seconds.
+    /// </summary>
     public async Task<EligibilityResponse> EligibilityAsync(
         Guid school,
         Guid enrollment,
@@ -90,26 +95,7 @@ public sealed class SchedulingEligibilityService(
         SchoolRules.Id(enrollment);
         SchoolRules.Id(actor);
         SchoolRules.Id(teacher);
-        StudentEnrollment row;
-        SchoolMembership[] roles;
-        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct))
-        {
-            if (await schoolRepository.FindActiveAsync(school, ct) is null)
-            {
-                throw new NotFoundException(FailureReasons.NotFound);
-            }
-
-            var now = await unitOfWork.NowAsync(ct);
-            row = await enrollmentRepository.FindAsync(enrollment, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            roles = (await membershipRepository.ListOfUserAsync(actor, ct))
-                .Where(x => SchoolRules.Effective(x, now))
-                .ToArray();
-            if (roles.Length == 0 || await admission.HasPendingCoordinationAsync(ct))
-            {
-                throw new NotFoundException(FailureReasons.NotFound);
-            }
-        }
+        var (row, roles) = await ReadEnrollmentAndRolesAsync(school, enrollment, actor, ct);
         var studentBinding = await activity.BindingAsync("Student", row.StudentId, ct);
         var teacherBinding = await activity.BindingAsync("Teacher", teacher, ct);
         if (
@@ -124,11 +110,7 @@ public sealed class SchedulingEligibilityService(
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        var authorized =
-            roles.Any(x => x.Role == SchoolRole.Administrator)
-            || roles.Any(x => x.Role == SchoolRole.Student) && actor == studentBinding.UserId
-            || roles.Any(x => x.Role == SchoolRole.Teacher) && actor == teacherBinding.UserId;
-        if (!authorized)
+        if (!IsParty(roles, actor, studentBinding, teacherBinding))
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
@@ -137,8 +119,8 @@ public sealed class SchedulingEligibilityService(
         await activity.RequireActiveAsync(studentBinding.UserId, ct);
         await activity.RequireActiveAsync(teacherBinding.UserId, ct);
         // Re-read local eligibility after external calls; no SQL lock spans RPC.
-        await using var final = await unitOfWork.BeginTransactionAsync(school, false, ct);
-        var time = await unitOfWork.NowAsync(ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
         var current = await enrollmentRepository.FindAsync(enrollment, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
@@ -150,30 +132,26 @@ public sealed class SchedulingEligibilityService(
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var all = await membershipRepository.ListAsync(ct);
-        if (time >= deadline)
+        var memberships = await membershipRepository.ListAsync(ct);
+        if (now >= deadline)
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var currentRoles = all.Where(x => x.UserId == actor && SchoolRules.Effective(x, time)).ToArray();
-        if (
-            !currentRoles.Any(x => x.Role == SchoolRole.Administrator)
-            && !(actor == studentBinding.UserId && currentRoles.Any(x => x.Role == SchoolRole.Student))
-            && !(actor == teacherBinding.UserId && currentRoles.Any(x => x.Role == SchoolRole.Teacher))
-        )
+        var currentRoles = memberships.Where(x => x.UserId == actor && SchoolRules.Effective(x, now)).ToArray();
+        if (!IsParty(currentRoles, actor, studentBinding, teacherBinding))
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
         var active =
             current.Status == EnrollmentStatus.Active
-            && SchoolRules.Effective(new() { StartedAt = current.StartedAt, EndedAt = current.EndedAt }, time)
-            && all.Any(x =>
-                x.UserId == studentBinding.UserId && x.Role == SchoolRole.Student && SchoolRules.Effective(x, time)
+            && SchoolRules.Effective(new() { StartedAt = current.StartedAt, EndedAt = current.EndedAt }, now)
+            && memberships.Any(x =>
+                x.UserId == studentBinding.UserId && x.Role == SchoolRole.Student && SchoolRules.Effective(x, now)
             );
-        var allowed = all.Any(x =>
-            x.UserId == teacherBinding.UserId && x.Role == SchoolRole.Teacher && SchoolRules.Effective(x, time)
+        var teacherAllowed = memberships.Any(x =>
+            x.UserId == teacherBinding.UserId && x.Role == SchoolRole.Teacher && SchoolRules.Effective(x, now)
         );
         return new(
             current.EnrollmentId,
@@ -182,7 +160,48 @@ public sealed class SchedulingEligibilityService(
             active,
             current.CategoryCode,
             current.Revision,
-            allowed
+            teacherAllowed
         );
+    }
+
+    /// <summary>The enrollment and the memberships the actor has now. A school in the middle of a change answers nothing.</summary>
+    private async Task<(StudentEnrollment Enrollment, SchoolMembership[] Roles)> ReadEnrollmentAndRolesAsync(
+        Guid school,
+        Guid enrollment,
+        Guid actor,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        if (await schoolRepository.FindActiveAsync(school, ct) is null)
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+
+        var now = await unitOfWork.NowAsync(ct);
+        var row = await enrollmentRepository.FindAsync(enrollment, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        var roles = (await membershipRepository.ListOfUserAsync(actor, ct))
+            .Where(x => SchoolRules.Effective(x, now))
+            .ToArray();
+        if (roles.Length == 0 || await admission.HasPendingCoordinationAsync(ct))
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+
+        return (row, roles);
+    }
+
+    /// <summary>The administrator, the learner of the enrollment or the teacher in question.</summary>
+    private static bool IsParty(
+        SchoolMembership[] roles,
+        Guid actor,
+        ProfileBinding studentBinding,
+        ProfileBinding teacherBinding
+    )
+    {
+        return roles.Any(x => x.Role == SchoolRole.Administrator)
+            || roles.Any(x => x.Role == SchoolRole.Student) && actor == studentBinding.UserId
+            || roles.Any(x => x.Role == SchoolRole.Teacher) && actor == teacherBinding.UserId;
     }
 }

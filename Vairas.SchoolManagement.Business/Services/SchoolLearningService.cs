@@ -12,6 +12,11 @@ public sealed class SchoolLearningService(
     TimeProvider clock
 ) : ISchoolLearningService
 {
+    /// <summary>
+    /// Tells LearningTracking what the caller may do with an enrollment or a group. The administrator is admitted to
+    /// everything; a teacher as an assessor, as the teacher of the group or as the instructor of a lesson of the
+    /// learner; a learner to their own enrollment. The answer holds for thirty seconds.
+    /// </summary>
     public async Task<LearningAuthorityResponse> AuthorityAsync(LearningAuthorityRequest request, CancellationToken ct)
     {
         SchoolRules.Id(request.SchoolId);
@@ -20,20 +25,12 @@ public sealed class SchoolLearningService(
         var school = await schoolRepository.FindActiveAsync(request.SchoolId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         var now = await unitOfWork.NowAsync(ct);
-        var roles =
-            request.ActorUserId == Guid.Empty
-                ? []
-                : (await membershipRepository.ListOfUserAsync(request.ActorUserId, ct))
-                    .Where(x => SchoolRules.Effective(x, now))
-                    .ToArray();
+        var roles = await CurrentRolesAsync(request.ActorUserId, now, ct);
         var admin = roles.Any(x => x.Role == SchoolRole.Administrator);
         var teacher = roles.Any(x => x.Role == SchoolRole.Teacher);
-        var ids = roles.Where(x => x.Role == SchoolRole.Teacher).Select(x => x.MembershipId).ToArray();
-        var grants = await membershipRepository.ListGrantsOfPermissionAsync(ids, Permission.Assessor, ct);
-        var assessor = teacher && grants.Any(x => x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now));
+        var assessor = await HoldsAssessorAsync(roles, now, ct);
         StudentEnrollment? enrollment = null;
         StudentGroupMembership? association = null;
-        TrainingGroup? group = null;
         // Conflicts about the enrollment are told only to a caller who is admitted to it (R.34): they are decided below the
         // admission check, so a caller without access cannot learn that the enrollment exists.
         FailureReason? conflict = null;
@@ -41,61 +38,44 @@ public sealed class SchoolLearningService(
         {
             enrollment = await enrollmentRepository.FindAsync(enrollmentId, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
-            var groups = (await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(enrollmentId, ct))
+            var current = (await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(enrollmentId, ct))
                 .Where(x => x.JoinedAt <= now && (x.LeftAt is null || x.LeftAt > now))
                 .ToArray();
-            if (groups.Length > 1)
+            if (current.Length > 1)
             {
                 conflict = FailureReasons.AmbiguousProgrammeAssociation;
             }
             else
             {
-                association = groups.SingleOrDefault();
+                association = current.SingleOrDefault();
             }
         }
+
         var groupId = request.GroupId ?? association?.GroupId;
-        if (groupId is Guid g)
+        var group = groupId is Guid id
+            ? await trainingGroupRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound)
+            : null;
+        if (group is not null && enrollment is not null && group.CategoryCode != enrollment.CategoryCode)
         {
-            group = await trainingGroupRepository.FindAsync(g, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            if (enrollment is not null && group.CategoryCode != enrollment.CategoryCode)
-            {
-                conflict ??= FailureReasons.GroupCategoryMismatch;
-            }
+            conflict ??= FailureReasons.GroupCategoryMismatch;
         }
-        var assigned = false;
-        if (!admin && teacher && request.TeacherId is Guid teacherId && groupId is Guid assignedGroup)
-        {
-            // The teacher profile must belong to the caller (same rule as document authority); a borrowed TeacherId never admits.
-            var binding = await activity.BindingAsync("Teacher", teacherId, ct);
-            if (binding.Active && binding.UserId == request.ActorUserId)
-            {
-                assigned = (
-                    await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(assignedGroup, teacherId, ct)
-                ).Any(x => x.AssignedAt <= now && (x.EndedAt is null || x.EndedAt > now));
-            }
-        }
+
+        var assigned = !admin && teacher && await IsTeacherOfGroupAsync(request, groupId, now, ct);
         // The instructor who gave a lesson to this learner is admitted for that learner even without a group assignment.
         // Learning Tracking asserts the lesson from its verified Scheduling source; School confirms the profile is the caller's.
-        var lessonInstructor = false;
-        if (
+        var lessonInstructor =
             !admin
             && teacher
             && !assigned
             && request.LessonInstructor
-            && request.TeacherId is Guid instructorId
             && enrollment is not null
-        )
-        {
-            var binding = await activity.BindingAsync("Teacher", instructorId, ct);
-            lessonInstructor = binding.Active && binding.UserId == request.ActorUserId;
-        }
-        var self = false;
-        if (!admin && enrollment is not null && roles.Any(x => x.Role == SchoolRole.Student))
-        {
-            var binding = await activity.BindingAsync("Student", enrollment.StudentId, ct);
-            self = binding.Active && binding.UserId == request.ActorUserId;
-        }
+            && request.TeacherId is Guid instructorId
+            && await IsProfileOfActorAsync("Teacher", instructorId, request.ActorUserId, ct);
+        var self =
+            !admin
+            && enrollment is not null
+            && roles.Any(x => x.Role == SchoolRole.Student)
+            && await IsProfileOfActorAsync("Student", enrollment.StudentId, request.ActorUserId, ct);
         var integration = request.ActorUserId == Guid.Empty;
         var allowed =
             integration
@@ -111,22 +91,8 @@ public sealed class SchoolLearningService(
         {
             throw new ConflictException(conflict);
         }
-        // Evidence-only validation is a read-only owner leaf used while School completes its own coordination.
-        // New Learning commands always request ordinary admission and remain blocked by pending coordination.
-        if (
-            !integration
-            && !request.EvidenceRevalidation
-            && (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0
-        )
-        {
-            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-        }
 
-        if (clock.GetUtcNow() >= began.AddSeconds(30))
-        {
-            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-        }
-
+        await RequireSettledAsync(request, began, ct);
         var latest = await operationRepository.FindAppliedCoordinationAsync(school.Revision, ct);
         return new(
             request.SchoolId,
@@ -153,6 +119,82 @@ public sealed class SchoolLearningService(
             latest?.EffectiveFrom,
             latest is null ? null : "ProspectiveOnly"
         );
+    }
+
+    /// <summary>The memberships the caller has now. LearningTracking itself calls with no user and has none.</summary>
+    private async Task<SchoolMembership[]> CurrentRolesAsync(Guid actorUserId, DateTimeOffset now, CancellationToken ct)
+    {
+        if (actorUserId == Guid.Empty)
+        {
+            return [];
+        }
+
+        var roles = await membershipRepository.ListOfUserAsync(actorUserId, ct);
+        return roles.Where(x => SchoolRules.Effective(x, now)).ToArray();
+    }
+
+    private async Task<bool> HoldsAssessorAsync(SchoolMembership[] roles, DateTimeOffset now, CancellationToken ct)
+    {
+        var teacherMembershipIds = roles.Where(x => x.Role == SchoolRole.Teacher).Select(x => x.MembershipId).ToArray();
+        var grants = await membershipRepository.ListGrantsOfPermissionAsync(
+            teacherMembershipIds,
+            Permission.Assessor,
+            ct
+        );
+        return grants.Any(x => x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now));
+    }
+
+    /// <summary>
+    /// The teacher profile must belong to the caller (same rule as document authority); a borrowed TeacherId never
+    /// admits.
+    /// </summary>
+    private async Task<bool> IsTeacherOfGroupAsync(
+        LearningAuthorityRequest request,
+        Guid? groupId,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        if (request.TeacherId is not Guid teacherId || groupId is not Guid id)
+        {
+            return false;
+        }
+
+        if (!await IsProfileOfActorAsync("Teacher", teacherId, request.ActorUserId, ct))
+        {
+            return false;
+        }
+
+        var assignments = await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(id, teacherId, ct);
+        return assignments.Any(x => x.AssignedAt <= now && (x.EndedAt is null || x.EndedAt > now));
+    }
+
+    private async Task<bool> IsProfileOfActorAsync(string kind, Guid profileId, Guid actorUserId, CancellationToken ct)
+    {
+        var binding = await activity.BindingAsync(kind, profileId, ct);
+        return binding.Active && binding.UserId == actorUserId;
+    }
+
+    /// <summary>
+    /// A school in the middle of a change answers nothing new, and an answer that took the whole of its validity to
+    /// work out is not given. Evidence-only validation is a read-only owner leaf used while School completes its own
+    /// coordination; new Learning commands always request ordinary admission and stay blocked by a pending change.
+    /// </summary>
+    private async Task RequireSettledAsync(LearningAuthorityRequest request, DateTimeOffset began, CancellationToken ct)
+    {
+        if (
+            request.ActorUserId != Guid.Empty
+            && !request.EvidenceRevalidation
+            && (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0
+        )
+        {
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        }
+
+        if (clock.GetUtcNow() >= began.AddSeconds(30))
+        {
+            throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        }
     }
 
     public async Task<LearningPlanningResourcesResponse> ResourcesAsync(
