@@ -10,7 +10,7 @@ public sealed class InternalSchoolController(
     /// <summary>Validate exact current school/branch/administrator/teacher authority for Vehicle Management.</summary>
     [
         HttpPost("vehicle-authority/validate", Name = "validateVehicleAuthority"),
-        Authorize(Policy = "school.vehicle-authority.read")
+        Authorize(Policy = AuthorizationPolicies.VehicleAuthorityRead)
     ]
     public async Task<ActionResult<VehicleAuthorityResponse>> VehicleAuthority(
         VehicleAuthorityRequest request,
@@ -20,7 +20,7 @@ public sealed class InternalSchoolController(
     /// <summary>Local-only read-only invitation/bootstrap validation for User Management; never calls UM back.</summary>
     [
         HttpPost("profile-provisioning/validate", Name = "validateProfileProvisioning"),
-        Authorize(Policy = "school.profile-provisioning")
+        Authorize(Policy = AuthorizationPolicies.ProfileProvisioning)
     ]
     public async Task<ActionResult<SchoolAuthorityResponse>> Provisioning(
         SchoolAuthorityRequest request,
@@ -30,7 +30,7 @@ public sealed class InternalSchoolController(
     /// <summary>Validate current school/enrollment/actor/teacher scope using authoritative global bindings.</summary>
     [
         HttpGet("enrollments/{enrollmentId:guid}/eligibility", Name = "checkEnrollmentEligibility"),
-        Authorize(Policy = "school.eligibility.read")
+        Authorize(Policy = AuthorizationPolicies.EligibilityRead)
     ]
     public async Task<ActionResult<EligibilityResponse>> Eligibility(
         Guid enrollmentId,
@@ -43,7 +43,7 @@ public sealed class InternalSchoolController(
     /// <summary>Return the exact retained roster revision for a full lesson interval; never substitute current roster.</summary>
     [
         HttpGet("groups/{groupId:guid}/participants", Name = "getGroupParticipants"),
-        Authorize(Policy = "school.participants.read")
+        Authorize(Policy = AuthorizationPolicies.ParticipantsRead)
     ]
     public async Task<ActionResult<ParticipantsResponse>> Participants(
         Guid groupId,

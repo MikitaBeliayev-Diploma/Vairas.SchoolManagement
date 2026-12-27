@@ -1,7 +1,7 @@
 namespace Vairas.SchoolManagement.Integrations;
 
 public sealed class LearningCompletionClient(
-    IDependencyTransport transport,
+    IDependencyClient transport,
     IOptions<SchedulingDependencyOptions> optionsSettings,
     TimeProvider clock
 ) : ILearningCompletionClient

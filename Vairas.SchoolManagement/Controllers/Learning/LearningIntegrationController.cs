@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Learning;
 
-[Route("internal/v1/learning"), Authorize(Policy = "school.learning.read")]
+[Route("internal/v1/learning"), Authorize(Policy = AuthorizationPolicies.LearningRead)]
 public sealed class LearningIntegrationController(ISchoolLearningService service) : VairasApiBaseController
 {
     /// <summary>Current scoped Learning authority or read-only integration metadata; no membership is created.</summary>

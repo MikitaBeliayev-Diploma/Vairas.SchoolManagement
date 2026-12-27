@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Invitations;
 
-[Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}/invitations")]
+[Authorize(Policy = AuthorizationPolicies.SchoolEntry), Route("api/v1/schools/{schoolId:guid}/invitations")]
 public sealed class InvitationsController(
     IInvitationService invitations,
     IInvitationAcceptanceService acceptance,
@@ -32,7 +32,7 @@ public sealed class InvitationsController(
     public async Task<ActionResult<MutationResponse<InvitationResponse>>> Issue(
         Guid schoolId,
         IssueInvitationRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -65,7 +65,7 @@ public sealed class InvitationsController(
         Guid schoolId,
         Guid invitationId,
         AcceptInvitationRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(
@@ -87,7 +87,7 @@ public sealed class InvitationsController(
         Guid schoolId,
         Guid invitationId,
         RevokeInvitationRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(

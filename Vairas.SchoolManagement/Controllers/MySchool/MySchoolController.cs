@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.MySchool;
 
-[Authorize(Policy = "SchoolEntry"), Route("api/v1/users/me")]
+[Authorize(Policy = AuthorizationPolicies.SchoolEntry), Route("api/v1/users/me")]
 public sealed class MySchoolController(
     ISchoolService schools,
     IEnrollmentService enrollments,
@@ -12,7 +12,7 @@ public sealed class MySchoolController(
     [HttpGet("schools", Name = "getMySchools")]
     public async Task<ActionResult<IReadOnlyList<WorkspaceResponse>>> Schools(CancellationToken ct)
     {
-        if (Vairas.Delegation.ReadPreviewDelegation.Marked(User))
+        if (ReadPreviewDelegation.Marked(User))
         {
             return Forbid();
         }
@@ -63,10 +63,7 @@ public sealed class MySchoolController(
         if (scope == "school")
         {
             // A delegated token is bound to one school; the assistant cannot widen it by naming another.
-            if (
-                Vairas.Delegation.ReadPreviewDelegation.Marked(User)
-                && Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2).School != schoolId
-            )
+            if (ReadPreviewDelegation.Marked(User) && ReadPreviewDelegation.Parse(User, 2).School != schoolId)
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
@@ -86,9 +83,9 @@ public sealed class MySchoolController(
         var result = (await enrollments.MyEnrollmentsAsync(await actors.CreateAsync(HttpContext, ct), ct))
             .Select(x => x.ToResponse())
             .ToArray();
-        if (Vairas.Delegation.ReadPreviewDelegation.Marked(User))
+        if (ReadPreviewDelegation.Marked(User))
         {
-            var bound = Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2);
+            var bound = ReadPreviewDelegation.Parse(User, 2);
             return Ok(result.Where(e => e.SchoolId == bound.School).ToArray());
         }
         return Ok(result);

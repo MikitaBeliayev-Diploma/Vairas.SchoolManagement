@@ -38,7 +38,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             "Request failed: {Code}, reason {Reason}, correlation {CorrelationId}",
             code,
             (exception as VairasBaseException)?.Reason.Code,
-            CorrelationMiddleware.Id(http)
+            CorrelationMiddleware.GetId(http)
         );
         var reason = exception is VairasBaseException named && !http.IsInternalRoute() ? named.Reason.Code : null;
         await http.WriteProblemAsync(status, code, title, ct, reason, (exception as BadRequestException)?.Fields);

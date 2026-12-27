@@ -4,6 +4,13 @@ namespace Vairas.SchoolManagement.Constants;
 public static class ApiConstants
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
+    public const string CorrelationIdHeader = "X-Correlation-ID";
+
+    /// <summary>On an internal route a workload passes the token of the user it acts for in this header.</summary>
+    public const string DelegatedAuthorizationHeader = "X-User-Authorization";
+
+    /// <summary>The HTTP client every call to another service goes through.</summary>
+    public const string DependencyHttpClient = "dependencies";
 
     /// <summary>Routes other services call. They answer the code of the reason; public routes answer the code of its kind.</summary>
     public const string InternalPathPrefix = "/internal";

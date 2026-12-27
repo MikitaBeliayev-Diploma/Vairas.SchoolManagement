@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Schools;
 
-[Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}")]
+[Authorize(Policy = AuthorizationPolicies.SchoolEntry), Route("api/v1/schools/{schoolId:guid}")]
 public sealed class SchoolsController(
     ISchoolService schools,
     IBranchService branches,
@@ -46,7 +46,7 @@ public sealed class SchoolsController(
     public async Task<ActionResult<MutationResponse<SchoolResponse>>> Rename(
         Guid schoolId,
         RenameRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(
@@ -82,7 +82,7 @@ public sealed class SchoolsController(
     public async Task<ActionResult<MutationResponse<BranchResponse>>> CreateBranch(
         Guid schoolId,
         CreateBranchRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -106,7 +106,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid branchId,
         UpdateBranchRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(
@@ -142,7 +142,7 @@ public sealed class SchoolsController(
     public async Task<ActionResult<MutationResponse<GroupResponse>>> CreateGroup(
         Guid schoolId,
         CreateGroupRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -166,7 +166,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid groupId,
         RenameRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -232,7 +232,7 @@ public sealed class SchoolsController(
     public async Task<IActionResult> CreateEnrollment(
         Guid schoolId,
         CreateEnrollmentRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -257,7 +257,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid enrollmentId,
         GroupAssignmentRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -290,7 +290,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid enrollmentId,
         StatusRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -320,7 +320,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid membershipId,
         AcceptInvitationRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -345,7 +345,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid groupId,
         TeacherAssignmentRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -370,7 +370,7 @@ public sealed class SchoolsController(
     public async Task<IActionResult> Status(
         Guid schoolId,
         StatusRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -400,7 +400,7 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid branchId,
         StatusRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {

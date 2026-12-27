@@ -7,10 +7,13 @@ public sealed class DependencyCorrelationHandler(IHttpContextAccessor contexts) 
     {
         // Factory handlers are pooled; resolve the current context only when sending.
         // Replace stale request headers without modifying shared DefaultRequestHeaders.
-        request.Headers.Remove("X-Correlation-ID");
+        request.Headers.Remove(ApiConstants.CorrelationIdHeader);
         if (contexts.HttpContext is { } context)
         {
-            request.Headers.TryAddWithoutValidation("X-Correlation-ID", CorrelationMiddleware.Id(context));
+            request.Headers.TryAddWithoutValidation(
+                ApiConstants.CorrelationIdHeader,
+                CorrelationMiddleware.GetId(context)
+            );
         }
 
         return base.SendAsync(request, ct);

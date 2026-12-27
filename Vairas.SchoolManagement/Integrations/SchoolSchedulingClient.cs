@@ -2,7 +2,7 @@ namespace Vairas.SchoolManagement.Integrations;
 
 public sealed class SchoolSchedulingClient(
     IHttpClientFactory clients,
-    IWorkloadTokens tokens,
+    IWorkloadTokenProvider tokens,
     IOptions<SchedulingDependencyOptions> optionsSettings
 ) : ISchoolSchedulingClient
 {
@@ -28,13 +28,16 @@ public sealed class SchoolSchedulingClient(
                 body is null ? HttpMethod.Get : HttpMethod.Post,
                 new Uri(uri, route)
             );
-            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetAsync(ct));
+            message.Headers.Authorization = new AuthenticationHeaderValue(
+                SecurityConstants.BearerScheme,
+                await tokens.GetAsync(ct)
+            );
             if (body is not null)
             {
                 message.Content = JsonContent.Create(body, options: CoordinationWire.Json);
             }
 
-            using var result = await clients.CreateClient("dependencies").SendAsync(message, ct);
+            using var result = await clients.CreateClient(ApiConstants.DependencyHttpClient).SendAsync(message, ct);
             if (result.StatusCode == HttpStatusCode.Conflict)
             {
                 throw new ConflictException(FailureReasons.SchedulingRejected);

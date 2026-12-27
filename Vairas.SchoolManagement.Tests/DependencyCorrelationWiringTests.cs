@@ -36,7 +36,7 @@ public sealed class DependencyCorrelationWiringTests
         Assert.That(capture.Requests.Last(), Is.EqualTo(new CapturedCorrelation("/connect/token", normalized)));
 
         clock.Now = clock.Now.AddMinutes(20);
-        await factory.Services.GetRequiredService<IWorkloadTokens>().GetAsync(default);
+        await factory.Services.GetRequiredService<IWorkloadTokenProvider>().GetAsync(default);
         Assert.That(capture.Requests.Last(), Is.EqualTo(new CapturedCorrelation("/connect/token", null)));
         Assert.That(capture.Requests.Count, Is.EqualTo(3));
     }
@@ -91,7 +91,7 @@ public sealed class DependencyCorrelationWiringTests
                         {
                             http.Response.OnStarting(async () =>
                                 await http
-                                    .RequestServices.GetRequiredService<IWorkloadTokens>()
+                                    .RequestServices.GetRequiredService<IWorkloadTokenProvider>()
                                     .GetAsync(http.RequestAborted)
                             );
                         }

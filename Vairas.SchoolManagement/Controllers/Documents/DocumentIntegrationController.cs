@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Documents;
 
-[Route("internal/v1/documents"), Authorize(Policy = "school.documents.read")]
+[Route("internal/v1/documents"), Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
 public sealed class DocumentIntegrationController(ISchoolDocumentService service) : VairasApiBaseController
 {
     /// <summary>Read exact current school/enrollment authority and minimal rendering metadata.</summary>

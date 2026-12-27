@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Notifications;
 
-[Route("internal/v1/notifications/recipients"), Authorize(Policy = "school.notifications.read")]
+[Route("internal/v1/notifications/recipients"), Authorize(Policy = AuthorizationPolicies.NotificationsRead)]
 public sealed class NotificationRecipientsController(INotificationRecipientsService service) : VairasApiBaseController
 {
     /// <summary>Resolve current permitted recipients for a trusted lesson or assessment source.</summary>

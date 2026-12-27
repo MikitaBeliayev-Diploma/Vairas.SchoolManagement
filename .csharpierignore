@@ -5,14 +5,6 @@
 # namespace line, checked by Vairas.McpServer/scripts/sync-policy.py. Format the master copy, then sync.
 **/Security/Delegation/**
 **/Security/ConfirmedActions/**
-Vairas.SchoolManagement/Security/DelegatedContext.cs
-Vairas.SchoolManagement/Security/ReadPreviewDelegation.cs
-Vairas.SchoolManagement/Security/LessonAction.cs
-Vairas.SchoolManagement/Security/LessonActionBinding.cs
-Vairas.SchoolManagement/Security/LessonActionReceipt.cs
-Vairas.SchoolManagement/Security/LessonActions.cs
-Vairas.SchoolManagement/Security/LessonAuthorization.cs
-Vairas.SchoolManagement/Security/LessonAuthorizationQuery.cs
 
 # Only C# sources are formatted.
 *.csproj

@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Permissions;
 
-[Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}")]
+[Authorize(Policy = AuthorizationPolicies.SchoolEntry), Route("api/v1/schools/{schoolId:guid}")]
 public sealed class SchoolPermissionsController(
     ISchoolChangeService changes,
     ISchoolChangeCoordinator coordinator,
@@ -13,7 +13,7 @@ public sealed class SchoolPermissionsController(
         Guid schoolId,
         Guid membershipId,
         GrantPermissionRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(
@@ -34,7 +34,7 @@ public sealed class SchoolPermissionsController(
         Guid schoolId,
         Guid grantId,
         RevokePermissionRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     )
     {
@@ -91,7 +91,7 @@ public sealed class SchoolPermissionsController(
         Guid schoolId,
         Guid enrollmentId,
         GroupAssignmentRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(

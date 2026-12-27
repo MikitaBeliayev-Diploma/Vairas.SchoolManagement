@@ -26,7 +26,7 @@ public static class HttpContextExtensions
             Instance = http.Request.Path,
         };
         problem.Extensions[ApiConstants.ProblemCodeField] = code;
-        problem.Extensions[ApiConstants.ProblemCorrelationIdField] = CorrelationMiddleware.Id(http);
+        problem.Extensions[ApiConstants.ProblemCorrelationIdField] = CorrelationMiddleware.GetId(http);
         if (reason is not null)
         {
             problem.Extensions[ApiConstants.ProblemReasonField] = reason;

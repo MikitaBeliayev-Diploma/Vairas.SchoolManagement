@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.MembershipReviews;
 
-[Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}/membership-reviews")]
+[Authorize(Policy = AuthorizationPolicies.SchoolEntry), Route("api/v1/schools/{schoolId:guid}/membership-reviews")]
 public sealed class MembershipReviewsController(IMembershipReviewService reviews, ISchoolActorFactory actors)
     : VairasApiBaseController
 {
@@ -36,7 +36,7 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
         Guid schoolId,
         Guid enrollmentId,
         RaiseIdentityHoldRequest request,
-        [FromHeader(Name = "Idempotency-Key")] Guid operation,
+        [FromHeader(Name = ApiConstants.IdempotencyKeyHeader)] Guid operation,
         CancellationToken ct
     ) =>
         Ok(
