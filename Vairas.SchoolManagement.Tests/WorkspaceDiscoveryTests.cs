@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Vairas.SchoolManagement.Domain;
+
 namespace Vairas.SchoolManagement.Tests;
 
 [TestFixture, Category("Unit")]
@@ -15,10 +16,15 @@ public sealed class WorkspaceDiscoveryTests : BusinessFixture
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
         Assert.That(await Service.WorkspacesAsync(Admin, default), Is.Empty);
     }
+
     [Test]
     public async Task Ended_membership_does_not_remain_a_workspace()
     {
-        foreach (var row in Store.Rows.OfType<SchoolMembership>()) row.EndedAt = Clock.Now;
+        foreach (var row in Store.Rows.OfType<SchoolMembership>())
+        {
+            row.EndedAt = Clock.Now;
+        }
+
         Assert.That(await Service.WorkspacesAsync(Admin, default), Is.Empty);
     }
 }

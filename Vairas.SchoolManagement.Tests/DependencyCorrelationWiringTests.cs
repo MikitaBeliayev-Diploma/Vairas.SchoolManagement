@@ -33,7 +33,10 @@ public sealed class DependencyCorrelationWiringTests
         cold.Headers.Add("X-Correlation-ID", "cold-token-request");
         using var first = await client.SendAsync(cold);
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(capture.Requests.Single(), Is.EqualTo(new CapturedCorrelation("/connect/token", "cold-token-request")));
+        Assert.That(
+            capture.Requests.Single(),
+            Is.EqualTo(new CapturedCorrelation("/connect/token", "cold-token-request"))
+        );
 
         using var cached = new HttpRequestMessage(HttpMethod.Get, "/health/live");
         cached.Headers.Add("X-Correlation-ID", "cached-token-request");
@@ -59,22 +62,29 @@ public sealed class DependencyCorrelationWiringTests
     private static string ApiRoot([CallerFilePath] string source = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "../Vairas.SchoolManagement"));
 
-    private sealed class CorrelationFactory(FixedClock clock, CorrelationCapture capture) : WebApplicationFactory<Program>
+    private sealed class CorrelationFactory(FixedClock clock, CorrelationCapture capture)
+        : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
             builder.UseContentRoot(ApiRoot());
             builder.ConfigureLogging(logging => logging.ClearProviders());
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:SchoolManagement"] = "Host=localhost;Database=not_accessed;Username=unused",
-                ["Dependencies:AuthBaseUrl"] = "https://authentication.test/",
-                ["Dependencies:UserManagementBaseUrl"] = "https://profiles.test/",
-                ["Dependencies:ClientSecret"] = "synthetic-correlation-test-only",
-                ["Authentication:Authority"] = "https://authentication.test",
-                ["Authentication:Issuer"] = "https://authentication.test"
-            }));
+            builder.ConfigureAppConfiguration(
+                (_, config) =>
+                    config.AddInMemoryCollection(
+                        new Dictionary<string, string?>
+                        {
+                            ["ConnectionStrings:SchoolManagement"] =
+                                "Host=localhost;Database=not_accessed;Username=unused",
+                            ["Dependencies:AuthBaseUrl"] = "https://authentication.test/",
+                            ["Dependencies:UserManagementBaseUrl"] = "https://profiles.test/",
+                            ["Dependencies:ClientSecret"] = "synthetic-correlation-test-only",
+                            ["Authentication:Authority"] = "https://authentication.test",
+                            ["Authentication:Issuer"] = "https://authentication.test",
+                        }
+                    )
+            );
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<TimeProvider>();
@@ -89,16 +99,25 @@ public sealed class DependencyCorrelationWiringTests
     // is active. The probe adds no API endpoint and never queries the database.
     private sealed class TokenRequestProbe : IStartupFilter
     {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use(async (http, continuation) =>
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
+            app =>
             {
-                if (http.Request.Path == "/health/live")
-                    http.Response.OnStarting(async () =>
-                        await http.RequestServices.GetRequiredService<IWorkloadTokens>().GetAsync(http.RequestAborted));
-                await continuation();
-            });
-            next(app);
-        };
+                app.Use(
+                    async (http, continuation) =>
+                    {
+                        if (http.Request.Path == "/health/live")
+                        {
+                            http.Response.OnStarting(async () =>
+                                await http
+                                    .RequestServices.GetRequiredService<IWorkloadTokens>()
+                                    .GetAsync(http.RequestAborted)
+                            );
+                        }
+
+                        await continuation();
+                    }
+                );
+                next(app);
+            };
     }
 }

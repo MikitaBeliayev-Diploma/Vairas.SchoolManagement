@@ -10,7 +10,9 @@ public static class SchoolDatabase
     private static readonly NpgsqlNullNameTranslator Names = new();
 
     public static DbContextOptionsBuilder<SchoolDbContext> UseSchool(
-        this DbContextOptionsBuilder<SchoolDbContext> builder, string connection)
+        this DbContextOptionsBuilder<SchoolDbContext> builder,
+        string connection
+    )
     {
         Configure(builder, connection);
         return builder;

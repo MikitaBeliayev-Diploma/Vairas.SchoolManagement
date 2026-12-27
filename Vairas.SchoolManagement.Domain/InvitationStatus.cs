@@ -2,5 +2,7 @@ namespace Vairas.SchoolManagement.Domain;
 
 public enum InvitationStatus
 {
-    Pending, Accepted, Revoked
+    Pending,
+    Accepted,
+    Revoked,
 }

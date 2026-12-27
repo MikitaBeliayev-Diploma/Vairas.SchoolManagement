@@ -1,4 +1,5 @@
 namespace Vairas.SchoolManagement.Domain;
+
 public sealed class SchoolCoordination
 {
     public Guid OperationId { get; set; }

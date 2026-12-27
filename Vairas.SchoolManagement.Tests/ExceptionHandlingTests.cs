@@ -15,7 +15,8 @@ public sealed class ExceptionHandlingTests
     private static PostgresException Postgres(string sqlState, string? constraint = null) =>
         new("synthetic", "ERROR", "ERROR", sqlState, constraintName: constraint);
 
-    private static DbUpdateException Update(string sqlState, string? constraint = null) => new("synthetic", Postgres(sqlState, constraint));
+    private static DbUpdateException Update(string sqlState, string? constraint = null) =>
+        new("synthetic", Postgres(sqlState, constraint));
 
     [Test]
     public void Optimistic_concurrency_becomes_a_revision_conflict()
@@ -65,12 +66,18 @@ public sealed class ExceptionHandlingTests
     public void A_lost_database_connection_is_a_retryable_outage_however_the_provider_wraps_it(string wrapper)
     {
         // Npgsql marks a broken connection as transient; EF Core wraps it differently for SaveChanges and for queries.
-        var lost = new NpgsqlException("Exception while reading from stream", new System.IO.IOException("connection reset"));
+        var lost = new NpgsqlException(
+            "Exception while reading from stream",
+            new System.IO.IOException("connection reset")
+        );
         Exception thrown = wrapper switch
         {
             "save" => new DbUpdateException("An error occurred while saving the entity changes.", lost),
-            "query" => new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", lost),
-            _ => lost
+            "query" => new InvalidOperationException(
+                "An exception has been raised that is likely due to a transient failure.",
+                lost
+            ),
+            _ => lost,
         };
         var translated = DatabaseExceptionTranslator.Translate(thrown);
         Assert.That(translated, Is.TypeOf<ServiceUnavailableException>());
@@ -85,17 +92,26 @@ public sealed class ExceptionHandlingTests
         Assert.That(DatabaseExceptionTranslator.Translate(new InvalidOperationException()), Is.Null);
     }
 
-    private static async Task<(int Status, string Body)> Handle(Exception exception, CancellationToken aborted = default)
+    private static async Task<(int Status, string Body)> Handle(
+        Exception exception,
+        CancellationToken aborted = default
+    )
     {
         var http = new DefaultHttpContext { RequestAborted = aborted };
         http.Response.Body = new MemoryStream();
-        await new ApiExceptionHandler(NullLogger<ApiExceptionHandler>.Instance).TryHandleAsync(http, exception, default);
+        await new ApiExceptionHandler(NullLogger<ApiExceptionHandler>.Instance).TryHandleAsync(
+            http,
+            exception,
+            default
+        );
         http.Response.Body.Position = 0;
         return (http.Response.StatusCode, await new StreamReader(http.Response.Body).ReadToEndAsync());
     }
 
     [TestCaseSource(nameof(Categories))]
-    public async Task Each_application_category_maps_to_its_http_status_with_the_existing_code((BusinessException Exception, int Status) item)
+    public async Task Each_application_category_maps_to_its_http_status_with_the_existing_code(
+        (BusinessException Exception, int Status) item
+    )
     {
         var (status, body) = await Handle(item.Exception);
         Assert.That(status, Is.EqualTo(item.Status));
@@ -103,19 +119,35 @@ public sealed class ExceptionHandlingTests
     }
 
     private static IEnumerable<(BusinessException, int)> Categories() =>
-    [
-        (new BadRequestException("VALIDATION_FAILED"), 400), (new UnauthorizedException("SESSION_INVALID"), 401), (new ForbiddenException("ACCESS_DENIED"), 403),
-        (new NotFoundException("NOT_FOUND"), 404), (new ConflictException("REVISION_CONFLICT"), 409), (new UnprocessableEntityException("ASSESSMENT_NOT_READY"), 422),
-        (new ServiceUnavailableException("DEPENDENCY_UNAVAILABLE"), 503), (new GoneException("INVITATION_EXPIRED"), 410)
-    ];
+        [
+            (new BadRequestException("VALIDATION_FAILED"), 400),
+            (new UnauthorizedException("SESSION_INVALID"), 401),
+            (new ForbiddenException("ACCESS_DENIED"), 403),
+            (new NotFoundException("NOT_FOUND"), 404),
+            (new ConflictException("REVISION_CONFLICT"), 409),
+            (new UnprocessableEntityException("ASSESSMENT_NOT_READY"), 422),
+            (new ServiceUnavailableException("DEPENDENCY_UNAVAILABLE"), 503),
+            (new GoneException("INVITATION_EXPIRED"), 410),
+        ];
 
     [Test]
     public async Task Unexpected_failures_are_a_generic_500_without_internal_details()
     {
-        var (status, body) = await Handle(new PersistenceFailureException("23514", "operation_resolution_time", new InvalidOperationException("secret-connection-detail")));
+        var (status, body) = await Handle(
+            new PersistenceFailureException(
+                "23514",
+                "operation_resolution_time",
+                new InvalidOperationException("secret-connection-detail")
+            )
+        );
         Assert.That(status, Is.EqualTo(500));
         Assert.That(body, Does.Contain("INTERNAL_ERROR"));
-        Assert.That(body, Does.Not.Contain("secret-connection-detail").And.Not.Contain("operation_resolution_time").And.Not.Contain("23514"));
+        Assert.That(
+            body,
+            Does.Not.Contain("secret-connection-detail")
+                .And.Not.Contain("operation_resolution_time")
+                .And.Not.Contain("23514")
+        );
     }
 
     [Test]
@@ -136,8 +168,18 @@ public sealed class ExceptionHandlingTests
         Assert.That(error.Fields, Is.EqualTo(new[] { "studentId", "licenseCategory" }));
         var (status, body) = await Handle(error);
         Assert.That(status, Is.EqualTo(400));
-        Assert.That(body, Does.Contain("\"code\":\"VALIDATION_FAILED\"").And.Contain("\"fields\":[\"studentId\",\"licenseCategory\"]"));
-        Assert.That(Assert.Throws<InvalidFieldsException>(() => SchoolRules.EnrollmentFields(new(Guid.NewGuid(), new string('B', 21))))!.Fields, Is.EqualTo(new[] { "licenseCategory" }));
+        Assert.That(
+            body,
+            Does.Contain("\"code\":\"VALIDATION_FAILED\"").And.Contain("\"fields\":[\"studentId\",\"licenseCategory\"]")
+        );
+        Assert.That(
+            Assert
+                .Throws<InvalidFieldsException>(() =>
+                    SchoolRules.EnrollmentFields(new(Guid.NewGuid(), new string('B', 21)))
+                )!
+                .Fields,
+            Is.EqualTo(new[] { "licenseCategory" })
+        );
         Assert.DoesNotThrow(() => SchoolRules.EnrollmentFields(new(Guid.NewGuid(), "B")));
     }
 }

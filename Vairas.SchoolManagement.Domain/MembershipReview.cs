@@ -9,10 +9,12 @@ public sealed class MembershipReview
 {
     public Guid ReviewId { get; set; }
     public Guid SchoolId { get; set; }
+
     /// <summary>Membership or Enrollment.</summary>
     public string TargetKind { get; set; } = "";
     public Guid TargetId { get; set; }
     public string ReasonCode { get; set; } = "";
+
     /// <summary>Student, Teacher or Administrator.</summary>
     public string SubjectRole { get; set; } = "";
     public Guid SubjectUserId { get; set; }

@@ -7,10 +7,17 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Middleware;
-namespace Vairas.SchoolManagement.Integrations;
 
+namespace Vairas.SchoolManagement.Integrations;
 
 public interface IDependencyTransport
 {
-    Task<T> SendAsync<T>(string origin, string route, object? body, string? userToken, CancellationToken ct, string? workloadScope = null);
+    Task<T> SendAsync<T>(
+        string origin,
+        string route,
+        object? body,
+        string? userToken,
+        CancellationToken ct,
+        string? workloadScope = null
+    );
 }

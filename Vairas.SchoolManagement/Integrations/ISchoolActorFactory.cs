@@ -7,8 +7,8 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Middleware;
-namespace Vairas.SchoolManagement.Integrations;
 
+namespace Vairas.SchoolManagement.Integrations;
 
 public interface ISchoolActorFactory
 {

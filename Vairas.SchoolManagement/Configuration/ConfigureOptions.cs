@@ -10,7 +10,10 @@ public static class ConfigureOptions
 {
     public static IServiceCollection AddSchoolOptions(this IServiceCollection services, IConfiguration configuration)
     {
-        AddValidated<DatabaseOptions, DatabaseOptionsValidator>(services, configuration.GetSection("ConnectionStrings"));
+        AddValidated<DatabaseOptions, DatabaseOptionsValidator>(
+            services,
+            configuration.GetSection("ConnectionStrings")
+        );
         AddValidated<JwtOptions, JwtOptionsValidator>(services, configuration.GetSection("Authentication"));
         AddValidated<DependencyOptions, DependencyOptionsValidator>(services, configuration.GetSection("Dependencies"));
         AddValidated<SchoolAccessOptions, SchoolAccessOptionsValidator>(services, configuration.GetSection("Access"));

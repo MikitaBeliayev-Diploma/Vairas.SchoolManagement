@@ -61,7 +61,9 @@ public sealed class DependencyCorrelationTests
         await Task.WhenAll(requests);
         Assert.That(capture.Requests.Count, Is.EqualTo(ids.Length));
         foreach (var request in capture.Requests)
+        {
             Assert.That(request.Id, Is.EqualTo(request.Path[1..]));
+        }
     }
 
     [TestCase("valid.id_123-456", true)]

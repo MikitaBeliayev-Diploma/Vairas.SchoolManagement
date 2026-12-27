@@ -13,7 +13,10 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
     {
         Store.Rows.OfType<School>().Single().Status = status;
         var foreign = Error(async () => await Service.GetSchoolAsync(School, Actor(Other), default), "NOT_FOUND");
-        var absent = Error(async () => await Service.GetSchoolAsync(Guid.NewGuid(), Actor(Other), default), "NOT_FOUND");
+        var absent = Error(
+            async () => await Service.GetSchoolAsync(Guid.NewGuid(), Actor(Other), default),
+            "NOT_FOUND"
+        );
         Assert.That(foreign.HttpStatus(), Is.EqualTo(absent.HttpStatus()));
     }
 
@@ -22,7 +25,11 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
     {
         Member(Target, SchoolRole.Teacher);
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
-        Error(async () => await Service.RenameSchoolAsync(School, Guid.NewGuid(), new(1, "Renamed"), Actor(Target), default), "NOT_FOUND");
+        Error(
+            async () =>
+                await Service.RenameSchoolAsync(School, Guid.NewGuid(), new(1, "Renamed"), Actor(Target), default),
+            "NOT_FOUND"
+        );
         Error(async () => await Service.GetSchoolAsync(School, Admin, default), "ACCESS_DENIED");
     }
 
@@ -50,7 +57,11 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
         var page = await Service.MyInvitationsAsync(School, 10, null, Actor(Target), default);
         Assert.That(page.Items.Select(x => x.InvitationId), Is.EqualTo(new[] { issued.Resource.InvitationId }));
-        var missing = Error(async () => await Service.InvitationAsync(Guid.NewGuid(), issued.Resource.InvitationId, Actor(Target), default), "NOT_FOUND");
+        var missing = Error(
+            async () =>
+                await Service.InvitationAsync(Guid.NewGuid(), issued.Resource.InvitationId, Actor(Target), default),
+            "NOT_FOUND"
+        );
         Assert.That(missing.HttpStatus(), Is.EqualTo(404));
     }
 }

@@ -23,19 +23,19 @@ using Vairas.Authentication.Business.Interfaces;
 using Vairas.Authentication.Business.Models;
 using Vairas.Authentication.Domain.Entities;
 using Vairas.Authentication.Persistence.DataAccess;
-using Vairas.UserManagement.Persistence.DataAccess;
 using Vairas.SchoolManagement.Business;
+using Vairas.SchoolManagement.Configuration.Options;
 using Vairas.SchoolManagement.Domain;
 using Vairas.SchoolManagement.Persistance;
-using AuthProgram = Authentication::Program;
-using UserProgram = UserManagement::Program;
+using Vairas.UserManagement.Persistence.DataAccess;
 using AuthHasher = Authentication::Vairas.Authentication.Security.Passwords.PasswordHasher;
+using AuthProgram = Authentication::Program;
 using AuthProtector = Vairas.Authentication.Business.Interfaces.ISecretProtector;
 using TokenPair = Authentication::Vairas.Authentication.Controllers.Authentication.Responses.TokenPairResponse;
 using UmDependencies = UserManagement::Vairas.UserManagement.Configuration.Options.DependencyOptions;
 using UmJwt = UserManagement::Vairas.UserManagement.Configuration.Options.JwtOptions;
 using UmOutbox = UserManagement::Vairas.UserManagement.Configuration.Options.OutboxOptions;
-using Vairas.SchoolManagement.Configuration.Options;
+using UserProgram = UserManagement::Program;
 
 namespace Vairas.SchoolManagement.Tests;
 

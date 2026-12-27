@@ -9,5 +9,6 @@ public sealed class NotificationRecipientsController(INotificationRecipientsServ
 {
     /// <summary>Resolve current permitted recipients for a trusted lesson or assessment source.</summary>
     [HttpPost(Name = "resolveNotificationRecipients")]
-    public Task<NotificationRecipientsResponse> Resolve(NotificationRecipientsRequest request, CancellationToken ct) => service.ResolveAsync(request, ct);
+    public Task<NotificationRecipientsResponse> Resolve(NotificationRecipientsRequest request, CancellationToken ct) =>
+        service.ResolveAsync(request, ct);
 }

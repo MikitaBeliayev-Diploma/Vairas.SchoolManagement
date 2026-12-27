@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Vairas.SchoolManagement.Domain;
+
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Group/programme association requires Learning and Scheduling validation.</summary>

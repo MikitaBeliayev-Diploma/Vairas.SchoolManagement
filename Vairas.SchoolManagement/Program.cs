@@ -4,8 +4,8 @@ using Vairas.SchoolManagement.Middleware;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.AddJsonLogging();
-builder.Services
-    .AddSchoolOptions(builder.Configuration)
+builder
+    .Services.AddSchoolOptions(builder.Configuration)
     .AddStrictJsonSerialization()
     .AddExceptionHandling()
     .AddOpenApiDocument()
@@ -22,7 +22,13 @@ var app = builder.Build();
 
 app.UseMiddleware<CorrelationMiddleware>();
 app.UseExceptionHandler();
-app.UseStatusCodePages(status => status.HttpContext.WriteProblemAsync(status.HttpContext.Response.StatusCode, "HTTP_ERROR", "The request could not be completed."));
+app.UseStatusCodePages(status =>
+    status.HttpContext.WriteProblemAsync(
+        status.HttpContext.Response.StatusCode,
+        "HTTP_ERROR",
+        "The request could not be completed."
+    )
+);
 app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseAuthentication();
 app.Use((http, next) => Vairas.Delegation.ReadPreviewDelegation.EnforceAsync(http, next, "school-management"));
