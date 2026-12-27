@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Exact read-only Vehicle Management authority query; no membership is created or consumed.</summary>

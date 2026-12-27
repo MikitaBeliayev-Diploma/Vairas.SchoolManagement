@@ -1,6 +1,3 @@
-using System.Linq.Expressions;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 public interface ISchoolSession : IAsyncDisposable

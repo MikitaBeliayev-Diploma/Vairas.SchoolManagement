@@ -1,9 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Persistence;
-
 namespace Vairas.SchoolManagement.Tests;
 
 [TestFixture, Category("Unit")]

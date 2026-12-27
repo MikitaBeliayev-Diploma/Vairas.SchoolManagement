@@ -1,6 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using Vairas.SchoolManagement.Persistence;
-
 namespace Vairas.SchoolManagement.Integrations;
 
 public sealed class CoordinationQueue(IDbContextFactory<SchoolDbContext> factory) : ICoordinationQueue

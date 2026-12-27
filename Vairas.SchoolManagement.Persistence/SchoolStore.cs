@@ -1,10 +1,3 @@
-using System.Linq.Expressions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Persistence;
 
 public sealed class SchoolStore(IDbContextFactory<SchoolDbContext> factory) : ISchoolStore

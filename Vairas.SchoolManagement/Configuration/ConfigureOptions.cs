@@ -1,8 +1,3 @@
-using Microsoft.AspNetCore.HostFiltering;
-using Microsoft.Extensions.Options;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Configuration.Options;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 /// <summary>Binds and validates every strongly typed options section; invalid required settings fail at startup.</summary>

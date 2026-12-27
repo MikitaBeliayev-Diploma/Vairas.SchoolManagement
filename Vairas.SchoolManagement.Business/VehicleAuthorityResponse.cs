@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Current tenant/branch/actor and exact teacher-membership basis; never a booking permit.</summary>

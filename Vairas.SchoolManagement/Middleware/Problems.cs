@@ -1,9 +1,3 @@
-using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Vairas.SchoolManagement.Business;
-
 namespace Vairas.SchoolManagement.Middleware;
 
 public static class Problems

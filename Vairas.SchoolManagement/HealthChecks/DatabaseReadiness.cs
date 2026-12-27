@@ -1,7 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Vairas.SchoolManagement.Persistence;
-
 namespace Vairas.SchoolManagement.HealthChecks;
 
 public sealed class DatabaseReadiness(IDbContextFactory<SchoolDbContext> factory) : IHealthCheck

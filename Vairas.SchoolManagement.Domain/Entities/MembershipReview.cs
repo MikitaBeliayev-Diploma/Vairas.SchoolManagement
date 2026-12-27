@@ -1,4 +1,4 @@
-namespace Vairas.SchoolManagement.Domain;
+namespace Vairas.SchoolManagement.Domain.Entities;
 
 /// <summary>
 /// Administrator work item raised when a member or enrolled student was globally deactivated in User Management.

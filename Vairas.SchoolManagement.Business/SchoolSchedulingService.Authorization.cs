@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 public sealed partial class SchoolSchedulingService(

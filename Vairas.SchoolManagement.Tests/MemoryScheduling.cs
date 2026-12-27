@@ -1,7 +1,3 @@
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Tests;
 
 internal sealed class MemoryScheduling : ISchoolSchedulingClient

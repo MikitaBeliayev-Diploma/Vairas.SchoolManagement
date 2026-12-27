@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 /// <summary>Strict JSON contract shared by minimal-API and MVC serialization: no integer enums, no unknown members.</summary>

@@ -1,6 +1,3 @@
-using System.Linq.Expressions;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>One school-specific enrollment; no learning hours or programme ownership. StudentName is filled only in the

@@ -1,9 +1,3 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
-using Vairas.SchoolManagement.Configuration.Options;
-using Vairas.SchoolManagement.Middleware;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 /// <summary>Route-specific bearer authentication: user tokens for public routes, workload tokens for /internal.</summary>

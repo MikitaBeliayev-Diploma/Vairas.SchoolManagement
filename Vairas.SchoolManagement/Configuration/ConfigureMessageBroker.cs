@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Integrations;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 public static class ConfigureMessageBroker

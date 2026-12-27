@@ -1,0 +1,15 @@
+extern alias Authentication;
+extern alias UserManagement;
+global using Vairas.Authentication.Business.Interfaces;
+global using Vairas.Authentication.Business.Models;
+global using Vairas.Authentication.Domain.Entities;
+global using Vairas.Authentication.Persistence.DataAccess;
+global using Vairas.UserManagement.Persistence.DataAccess;
+global using AuthHasher = Authentication::Vairas.Authentication.Security.Passwords.PasswordHasher;
+global using AuthProgram = Authentication::Program;
+global using AuthProtector = Vairas.Authentication.Business.Interfaces.ISecretProtector;
+global using TokenPair = Authentication::Vairas.Authentication.Controllers.Authentication.Responses.TokenPairResponse;
+global using UmDependencies = UserManagement::Vairas.UserManagement.Configuration.Options.DependencyOptions;
+global using UmJwt = UserManagement::Vairas.UserManagement.Configuration.Options.JwtOptions;
+global using UmOutbox = UserManagement::Vairas.UserManagement.Configuration.Options.OutboxOptions;
+global using UserProgram = UserManagement::Program;

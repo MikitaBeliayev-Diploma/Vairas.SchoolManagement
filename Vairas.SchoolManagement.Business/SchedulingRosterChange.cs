@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Complete future roster under its new immutable revision.</summary>

@@ -1,10 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using Microsoft.Extensions.Options;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Configuration.Options;
-
 namespace Vairas.SchoolManagement.Integrations;
 
 public sealed class SchoolCoordinationWorker(

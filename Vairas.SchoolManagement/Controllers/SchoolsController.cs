@@ -1,8 +1,3 @@
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Integrations;
-
 namespace Vairas.SchoolManagement.Controllers;
 
 [Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}")]

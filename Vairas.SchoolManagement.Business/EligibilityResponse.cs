@@ -1,6 +1,3 @@
-using System.Linq.Expressions;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Local eligibility, not a reservation or a reusable authorization permit.</summary>

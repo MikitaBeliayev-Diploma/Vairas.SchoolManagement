@@ -1,7 +1,3 @@
-using System.Text;
-using System.Text.Json;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 public sealed partial class SchoolService

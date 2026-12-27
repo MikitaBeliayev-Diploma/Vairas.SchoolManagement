@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Stable Scheduling coordination receipt.</summary>

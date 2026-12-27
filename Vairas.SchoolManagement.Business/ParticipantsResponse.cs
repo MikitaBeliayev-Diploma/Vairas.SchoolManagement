@@ -1,6 +1,3 @@
-using System.Linq.Expressions;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Immutable roster revision, filtered for the entire interval.</summary>

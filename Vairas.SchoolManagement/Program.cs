@@ -1,6 +1,3 @@
-using Vairas.SchoolManagement.Configuration;
-using Vairas.SchoolManagement.Middleware;
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.AddJsonLogging();

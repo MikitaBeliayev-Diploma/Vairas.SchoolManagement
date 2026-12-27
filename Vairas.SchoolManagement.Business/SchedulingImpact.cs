@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>One future lesson owned by this school.</summary>

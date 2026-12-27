@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Vairas.SchoolManagement.HealthChecks;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 public static class ConfigureHealthChecks

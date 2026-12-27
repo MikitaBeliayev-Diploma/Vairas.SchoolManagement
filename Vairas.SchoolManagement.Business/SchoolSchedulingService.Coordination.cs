@@ -1,7 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 public sealed partial class SchoolSchedulingService

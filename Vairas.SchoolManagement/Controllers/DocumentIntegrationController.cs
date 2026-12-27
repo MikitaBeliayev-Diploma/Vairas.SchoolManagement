@@ -1,7 +1,3 @@
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Vairas.SchoolManagement.Business;
-
 namespace Vairas.SchoolManagement.Controllers;
 
 [Route("internal/v1/documents"), Authorize(Policy = "school.documents.read")]

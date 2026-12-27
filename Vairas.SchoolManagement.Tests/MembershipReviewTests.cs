@@ -1,9 +1,3 @@
-using System.Text.Json;
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Integrations;
-
 namespace Vairas.SchoolManagement.Tests;
 
 [TestFixture, Category("Unit")]

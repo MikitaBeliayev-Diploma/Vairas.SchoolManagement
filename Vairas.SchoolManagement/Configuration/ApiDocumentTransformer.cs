@@ -1,8 +1,3 @@
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.Extensions.Options;
-using Microsoft.OpenApi;
-using Vairas.SchoolManagement.Configuration.Options;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 public sealed class ApiDocumentTransformer(IOptions<SchedulingDependencyOptions> scheduling)

@@ -1,4 +1,4 @@
-namespace Vairas.SchoolManagement.Domain;
+namespace Vairas.SchoolManagement.Domain.Entities;
 
 public sealed class MembershipPermissionGrant
 {

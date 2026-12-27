@@ -1,6 +1,3 @@
-using System.Linq.Expressions;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Exact target-bound invitation with derived expiration and activation state.</summary>

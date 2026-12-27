@@ -1,10 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Tests;
 
 /// <summary>

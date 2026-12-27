@@ -1,9 +1,3 @@
-using System.Linq.Expressions;
-using System.Text.Json;
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Tests;
 
 public sealed class MemoryActivity : IUserActivity

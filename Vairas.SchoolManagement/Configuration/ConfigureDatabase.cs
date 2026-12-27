@@ -1,8 +1,3 @@
-using Microsoft.Extensions.Options;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Configuration.Options;
-using Vairas.SchoolManagement.Persistence;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 public static class ConfigureDatabase

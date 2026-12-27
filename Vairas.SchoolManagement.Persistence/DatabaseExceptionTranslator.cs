@@ -1,7 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Vairas.SchoolManagement.Business;
-
 namespace Vairas.SchoolManagement.Persistence;
 
 /// <summary>

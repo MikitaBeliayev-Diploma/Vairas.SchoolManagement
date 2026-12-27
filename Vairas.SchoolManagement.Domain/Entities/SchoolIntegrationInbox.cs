@@ -1,4 +1,4 @@
-namespace Vairas.SchoolManagement.Domain;
+namespace Vairas.SchoolManagement.Domain.Entities;
 
 /// <summary>Processed external integration event. Global (not school-scoped) so redelivery is idempotent across schools.</summary>
 public sealed class SchoolIntegrationInbox

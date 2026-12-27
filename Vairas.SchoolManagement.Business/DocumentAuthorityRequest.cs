@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Trusted document workload requests an exact current human scope.</summary>

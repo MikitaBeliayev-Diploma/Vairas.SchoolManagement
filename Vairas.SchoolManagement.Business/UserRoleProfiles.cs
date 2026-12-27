@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>User Management's role binding for one global user (GET /internal/v1/users/{userId}/role-profiles).</summary>

@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Business;
-
 namespace Vairas.SchoolManagement.Tests;
 
 /// <summary>Assertions on application errors by category; the HTTP status is derived exactly as the API layer maps it.</summary>

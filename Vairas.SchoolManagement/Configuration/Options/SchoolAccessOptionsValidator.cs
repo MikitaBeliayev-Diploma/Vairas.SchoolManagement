@@ -1,6 +1,3 @@
-using Microsoft.Extensions.Options;
-using Vairas.SchoolManagement.Business;
-
 namespace Vairas.SchoolManagement.Configuration.Options;
 
 public sealed class SchoolAccessOptionsValidator : IValidateOptions<SchoolAccessOptions>

@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Audited coordinated School command with a stable result identity.</summary>

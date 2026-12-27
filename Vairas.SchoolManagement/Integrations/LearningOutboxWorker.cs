@@ -1,8 +1,3 @@
-using Azure.Messaging.ServiceBus;
-using Microsoft.Extensions.Options;
-using Npgsql;
-using Vairas.SchoolManagement.Configuration.Options;
-
 namespace Vairas.SchoolManagement.Integrations;
 
 public sealed class LearningOutboxWorker(

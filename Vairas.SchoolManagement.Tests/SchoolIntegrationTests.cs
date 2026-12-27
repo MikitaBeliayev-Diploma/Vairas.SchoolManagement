@@ -1,17 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi;
-using Npgsql;
-using NUnit.Framework;
-using Vairas.Authentication.Business.Interfaces;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Persistence;
-using Vairas.UserManagement.Persistence.DataAccess;
-
 namespace Vairas.SchoolManagement.Tests;
 
 [TestFixture, Category("Integration"), NonParallelizable]

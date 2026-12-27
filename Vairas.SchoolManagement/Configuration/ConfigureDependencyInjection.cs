@@ -1,6 +1,3 @@
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Integrations;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 /// <summary>Application services; infrastructure registrations live in the dedicated Configure* classes.</summary>

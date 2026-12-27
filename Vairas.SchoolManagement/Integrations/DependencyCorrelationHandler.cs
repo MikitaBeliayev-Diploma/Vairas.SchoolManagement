@@ -1,5 +1,3 @@
-using Vairas.SchoolManagement.Middleware;
-
 namespace Vairas.SchoolManagement.Integrations;
 
 /// <summary>Propagates the normalized current request ID, including OAuth token requests.</summary>

@@ -1,2 +1,11 @@
+global using System.Linq.Expressions;
+global using System.Runtime.CompilerServices;
+global using Microsoft.EntityFrameworkCore;
+global using Microsoft.EntityFrameworkCore.Design;
+global using Microsoft.EntityFrameworkCore.Storage;
+global using Npgsql;
+global using Npgsql.NameTranslation;
+global using Vairas.SchoolManagement.Business;
 global using Vairas.SchoolManagement.Domain.Constants;
+global using Vairas.SchoolManagement.Domain.Entities;
 global using Vairas.SchoolManagement.Domain.Exceptions;

@@ -1,12 +1,3 @@
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using Npgsql;
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Middleware;
-using Vairas.SchoolManagement.Persistence;
-
 namespace Vairas.SchoolManagement.Tests;
 
 [TestFixture, Category("Unit")]

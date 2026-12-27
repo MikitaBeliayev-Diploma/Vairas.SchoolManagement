@@ -1,12 +1,3 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using Azure.Messaging.ServiceBus;
-using Microsoft.Extensions.Options;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Configuration.Options;
-
 namespace Vairas.SchoolManagement.Integrations;
 
 /// <summary>Consumes UserDeactivated and raises administrator membership reviews; it never ends memberships itself.</summary>

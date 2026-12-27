@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Options;
-
 namespace Vairas.SchoolManagement.Configuration.Options;
 
 /// <summary>A disabled inbox requires no broker credentials.</summary>

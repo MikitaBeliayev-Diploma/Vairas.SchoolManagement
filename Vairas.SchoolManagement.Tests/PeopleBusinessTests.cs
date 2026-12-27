@@ -1,7 +1,3 @@
-using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Tests;
 
 /// <summary>Names of the people of a school are shown to its current administrator only.</summary>

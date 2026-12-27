@@ -1,7 +1,3 @@
-﻿using NUnit.Framework;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Tests;
 
 /// <summary>US-023 / AC-059-061: an instructor reads Learning data of an enrollment only through a current assignment.</summary>

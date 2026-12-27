@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.Mvc;
-using Vairas.SchoolManagement.Middleware;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 public static class ConfigureExceptionHandling

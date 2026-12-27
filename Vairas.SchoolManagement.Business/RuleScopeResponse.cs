@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Vairas.SchoolManagement.Business;
 
 /// <summary>Exact owner/resource echo; no admission is inferred from existence alone.</summary>

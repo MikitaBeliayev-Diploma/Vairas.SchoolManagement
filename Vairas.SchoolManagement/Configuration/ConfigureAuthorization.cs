@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.Authorization;
-using Vairas.SchoolManagement.Security;
-
 namespace Vairas.SchoolManagement.Configuration;
 
 public static class ConfigureAuthorization

@@ -1,6 +1,3 @@
-using NUnit.Framework;
-using Vairas.SchoolManagement.Domain;
-
 namespace Vairas.SchoolManagement.Tests;
 
 [TestFixture, Category("Unit")]
