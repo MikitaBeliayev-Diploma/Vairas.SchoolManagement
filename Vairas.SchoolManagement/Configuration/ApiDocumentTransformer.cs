@@ -128,7 +128,7 @@ public sealed class ApiDocumentTransformer(IOptions<SchedulingDependencyOptions>
                         new OpenApiResponse
                         {
                             Description =
-                                "ProblemDetails with stable code and correlationId; foreign existence and secrets are not disclosed.",
+                                "ProblemDetails with stable code and correlationId; a refusal on /api/v1 also carries reason, the stable code of what exactly was refused. Foreign existence and secrets are not disclosed.",
                             Content = new Dictionary<string, OpenApiMediaType>
                             {
                                 ["application/problem+json"] = new()

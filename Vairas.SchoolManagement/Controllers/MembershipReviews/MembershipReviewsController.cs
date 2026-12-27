@@ -26,10 +26,7 @@ public sealed class MembershipReviewsController(IMembershipReviewService reviews
         );
     }
 
-    /// <summary>
-    /// Put an enrollment on hold because the identity of its learner is unverified, ambiguous or a suspected duplicate.
-    /// Planning and booking for the enrollment are refused until the hold is resolved.
-    /// </summary>
+    /// <summary>Put an enrollment on hold because the identity of its learner is unverified, ambiguous or a suspected duplicate. Planning and booking for the enrollment are refused until the hold is resolved.</summary>
     [HttpPost(
         "/api/v1/schools/{schoolId:guid}/enrollments/{enrollmentId:guid}/identity-holds",
         Name = "raiseEnrollmentIdentityHold"

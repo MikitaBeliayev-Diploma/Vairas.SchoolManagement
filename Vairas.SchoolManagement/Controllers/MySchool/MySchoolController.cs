@@ -46,10 +46,7 @@ public sealed class MySchoolController(
         );
     }
 
-    /// <summary>
-    /// Read the caller's own enrollments; with scope "school" and a schoolId, the enrollments of that school the caller may
-    /// see under the current school relationships (an administrator all, a teacher those of the assigned groups).
-    /// </summary>
+    /// <summary>Read the caller's own enrollments; with scope "school" and a schoolId, the enrollments of that school the caller may see under the current school relationships (an administrator all, a teacher those of the assigned groups).</summary>
     [HttpGet("enrollments", Name = "getMyEnrollments")]
     public async Task<ActionResult<IReadOnlyList<EnrollmentResponse>>> Enrollments(
         [FromQuery] string? scope,

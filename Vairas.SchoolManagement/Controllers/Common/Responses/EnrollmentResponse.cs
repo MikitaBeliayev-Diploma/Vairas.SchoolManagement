@@ -1,7 +1,6 @@
 namespace Vairas.SchoolManagement.Controllers.Common.Responses;
 
-/// <summary>One school-specific enrollment; no learning hours or programme ownership. StudentName is filled only in the
-/// school-wide list for a current administrator of the school, and only when User Management answers.</summary>
+/// <summary>One school-specific enrollment; no learning hours or programme ownership. StudentName is filled only in the school-wide list for a current administrator of the school, and only when User Management answers.</summary>
 public sealed record EnrollmentResponse(
     Guid EnrollmentId,
     Guid SchoolId,
