@@ -8,7 +8,7 @@ public sealed class MembershipPermissionGrantConfiguration : IEntityTypeConfigur
         builder.Property(x => x.GrantId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.SchoolId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.MembershipId).HasColumnType("uuid").IsRequired();
-        builder.Property(x => x.Permission).HasColumnType("sm_permission").IsRequired();
+        builder.Property(x => x.Permission).HasConversion<string>().IsRequired();
         builder.Property(x => x.StartedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.EndedAt).HasColumnType("timestamptz");
         builder.Property(x => x.GrantedOperationId).HasColumnType("uuid").IsRequired();

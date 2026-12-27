@@ -7,7 +7,7 @@ public sealed class SchoolConfiguration : IEntityTypeConfiguration<School>
         builder.ToTable("school").HasKey(x => x.SchoolId);
         builder.Property(x => x.SchoolId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.Name).HasColumnType("varchar(200)").IsRequired();
-        builder.Property(x => x.Status).HasColumnType("sm_status").IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().IsRequired();
         builder.Property(x => x.Revision).HasColumnType("bigint").IsRequired().IsConcurrencyToken();
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").IsRequired();

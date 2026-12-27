@@ -8,10 +8,10 @@ public sealed class SchoolInvitationConfiguration : IEntityTypeConfiguration<Sch
         builder.Property(x => x.InvitationId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.SchoolId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.TargetUserId).HasColumnType("uuid").IsRequired();
-        builder.Property(x => x.Role).HasColumnType("sm_role").IsRequired();
+        builder.Property(x => x.Role).HasConversion<string>().IsRequired();
         builder.Property(x => x.CategoryCode).HasColumnType("varchar(20)");
         builder.Property(x => x.IssuerMembershipId).HasColumnType("uuid");
-        builder.Property(x => x.Status).HasColumnType("sm_invitation_status").IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().IsRequired();
         builder.Property(x => x.Revision).HasColumnType("bigint").IsRequired().IsConcurrencyToken();
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.ExpiresAt).HasColumnType("timestamptz").IsRequired();

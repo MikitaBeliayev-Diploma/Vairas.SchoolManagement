@@ -16,8 +16,8 @@ public sealed class SchoolOperationConfiguration : IEntityTypeConfiguration<Scho
         builder.Property(x => x.ExpectedSchoolRevision).HasColumnType("bigint");
         builder.Property(x => x.ResultingSchoolRevision).HasColumnType("bigint");
         builder.Property(x => x.ActorUserId).HasColumnType("uuid").IsRequired();
-        builder.Property(x => x.Channel).HasColumnType("sm_channel").IsRequired();
-        builder.Property(x => x.Status).HasColumnType("sm_operation_status").IsRequired();
+        builder.Property(x => x.Channel).HasConversion<string>().IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().IsRequired();
         builder.Property(x => x.RequestFingerprint).HasColumnType("varchar(64)").IsRequired();
         builder.Property(x => x.RequestedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.ResolvedAt).HasColumnType("timestamptz");

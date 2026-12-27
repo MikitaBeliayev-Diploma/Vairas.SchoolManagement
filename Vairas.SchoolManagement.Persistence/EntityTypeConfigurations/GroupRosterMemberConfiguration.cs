@@ -20,7 +20,7 @@ public sealed class GroupRosterMemberConfiguration : IEntityTypeConfiguration<Gr
         builder.Property(x => x.EnrollmentId).HasColumnType("uuid").IsRequired();
         builder.Property(x => x.StudentId).HasColumnType("uuid").IsRequired();
         builder.Property(x => x.EnrollmentRevision).HasColumnType("bigint").IsRequired();
-        builder.Property(x => x.EnrollmentStatus).HasColumnType("sm_enrollment_status").IsRequired();
+        builder.Property(x => x.EnrollmentStatus).HasConversion<string>().IsRequired();
         builder.Property(x => x.CategoryCode).HasColumnType("varchar(20)").IsRequired();
         builder.Property(x => x.EnrollmentStartedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.EnrollmentEndedAt).HasColumnType("timestamptz");

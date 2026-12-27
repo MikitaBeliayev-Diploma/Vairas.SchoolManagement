@@ -49,6 +49,6 @@ BEGIN
     VALUES(rop,sid,'RevokeSyntheticInvitation','SchoolInvitation',iid,uid,'Internal','Committed',repeat('c',64),'2026-01-03T12:00Z','2026-01-03T12:00Z','DEMO_ONLY','synthetic invitation issuer') ON CONFLICT DO NOTHING;
   END IF;
   INSERT INTO school_invitation(invitation_id,school_id,target_user_id,role,category_code,issuer_membership_id,status,revision,created_at,expires_at,issued_operation_id,revoked_operation_id,revoked_at)
-   VALUES(iid,sid,uid,'Student','DEMO',amid,CASE n WHEN 1 THEN 'Pending'::sm_invitation_status ELSE 'Revoked'::sm_invitation_status END,CASE n WHEN 1 THEN 1 ELSE 2 END,'2026-01-03T00:00:00Z','2026-01-04T00:00:00Z',iop,CASE n WHEN 2 THEN rop ELSE NULL END,CASE n WHEN 2 THEN '2026-01-03T12:00Z'::timestamptz ELSE NULL END) ON CONFLICT DO NOTHING;
+   VALUES(iid,sid,uid,'Student','DEMO',amid,CASE n WHEN 1 THEN 'Pending' ELSE 'Revoked' END,CASE n WHEN 1 THEN 1 ELSE 2 END,'2026-01-03T00:00:00Z','2026-01-04T00:00:00Z',iop,CASE n WHEN 2 THEN rop ELSE NULL END,CASE n WHEN 2 THEN '2026-01-03T12:00Z'::timestamptz ELSE NULL END) ON CONFLICT DO NOTHING;
  END LOOP;
 END $$;

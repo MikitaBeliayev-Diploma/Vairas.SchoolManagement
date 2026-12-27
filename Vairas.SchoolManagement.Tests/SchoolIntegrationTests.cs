@@ -189,6 +189,36 @@ public sealed class SchoolIntegrationTests
         );
     }
 
+    [Test]
+    public async Task Enum_columns_are_text_and_each_refuses_a_value_outside_its_list()
+    {
+        Assert.That(
+            await IntegrationEnvironment.Scalar(
+                env.SchoolOwner,
+                "SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public' AND t.typtype='e'"
+            ),
+            Is.EqualTo("0")
+        );
+        Assert.That(
+            await IntegrationEnvironment.Scalar(
+                env.SchoolOwner,
+                "SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND contype='c' AND conname LIKE '%\\_known'"
+            ),
+            Is.EqualTo("12")
+        );
+        var school = await env.SeedSchool();
+
+        var refused = Assert.ThrowsAsync<PostgresException>(async () =>
+            await IntegrationEnvironment.Sql(
+                env.SchoolRuntime,
+                $"SELECT set_config('vairas.school_id','{school}',false);UPDATE school SET status='Closed' WHERE school_id='{school}'"
+            )
+        );
+
+        Assert.That(refused!.SqlState, Is.EqualTo(PostgresErrorCodes.CheckViolation));
+        Assert.That(refused.ConstraintName, Is.EqualTo("school_status_known"));
+    }
+
     [OneTimeTearDown]
     public async Task Stop()
     {

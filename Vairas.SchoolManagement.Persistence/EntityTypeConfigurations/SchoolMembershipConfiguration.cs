@@ -8,7 +8,7 @@ public sealed class SchoolMembershipConfiguration : IEntityTypeConfiguration<Sch
         builder.Property(x => x.MembershipId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.SchoolId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.UserId).HasColumnType("uuid").IsRequired();
-        builder.Property(x => x.Role).HasColumnType("sm_role").IsRequired();
+        builder.Property(x => x.Role).HasConversion<string>().IsRequired();
         builder.Property(x => x.StartedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.EndedAt).HasColumnType("timestamptz");
         builder.Property(x => x.Revision).HasColumnType("bigint").IsRequired().IsConcurrencyToken();

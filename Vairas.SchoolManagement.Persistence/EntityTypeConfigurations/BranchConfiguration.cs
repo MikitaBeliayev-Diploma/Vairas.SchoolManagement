@@ -12,7 +12,7 @@ public sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.Property(x => x.City).HasColumnType("varchar(120)");
         builder.Property(x => x.PostalCode).HasColumnType("varchar(30)");
         builder.Property(x => x.CountryCode).HasColumnType("varchar(2)");
-        builder.Property(x => x.Status).HasColumnType("sm_status").IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().IsRequired();
         builder.Property(x => x.Revision).HasColumnType("bigint").IsRequired().IsConcurrencyToken();
         builder.Property(x => x.LastOperationId).HasColumnType("uuid").IsRequired();
         builder.ToTable(t => t.HasCheckConstraint("branch_name_revision", "length(trim(name)) > 0 AND revision > 0"));

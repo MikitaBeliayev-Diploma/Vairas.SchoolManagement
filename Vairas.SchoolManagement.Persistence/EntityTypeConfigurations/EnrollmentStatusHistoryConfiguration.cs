@@ -15,8 +15,8 @@ public sealed class EnrollmentStatusHistoryConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.EnrollmentId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.SchoolId).HasColumnType("uuid").IsRequired().ValueGeneratedNever();
         builder.Property(x => x.EnrollmentRevision).HasColumnType("bigint").IsRequired().ValueGeneratedNever();
-        builder.Property(x => x.FromStatus).HasColumnType("sm_enrollment_status");
-        builder.Property(x => x.ToStatus).HasColumnType("sm_enrollment_status").IsRequired();
+        builder.Property(x => x.FromStatus).HasConversion<string>();
+        builder.Property(x => x.ToStatus).HasConversion<string>().IsRequired();
         builder.Property(x => x.EffectiveAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.RecordedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.OperationId).HasColumnType("uuid").IsRequired();

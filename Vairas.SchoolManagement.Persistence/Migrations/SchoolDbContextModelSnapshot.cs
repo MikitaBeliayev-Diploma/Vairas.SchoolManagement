@@ -4,8 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Persistence;
+using Vairas.SchoolManagement.Persistence.DataAccess;
 
 #nullable disable
 
@@ -21,16 +20,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_channel", new[] { "Internal", "MCP", "Web" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_enrollment_status", new[] { "Active", "Cancelled", "Completed", "Transferred", "Withdrawn" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_invitation_status", new[] { "Accepted", "Pending", "Revoked" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_operation_status", new[] { "Committed", "Pending", "ReconciliationPending", "Rejected" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_permission", new[] { "Assessor", "SchoolRuleOwner" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_role", new[] { "Administrator", "Student", "Teacher" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "sm_status", new[] { "Active", "Inactive" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Branch", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.Branch", b =>
                 {
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uuid")
@@ -70,8 +62,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
 
-                    b.Property<SchoolStatus>("Status")
-                        .HasColumnType("sm_status")
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("status");
 
                     b.HasKey("BranchId", "SchoolId");
@@ -86,7 +79,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.EnrollmentStatusHistory", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.EnrollmentStatusHistory", b =>
                 {
                     b.Property<Guid>("EnrollmentId")
                         .HasColumnType("uuid")
@@ -116,8 +109,8 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("effective_at");
 
-                    b.Property<EnrollmentStatus?>("FromStatus")
-                        .HasColumnType("sm_enrollment_status")
+                    b.Property<string>("FromStatus")
+                        .HasColumnType("text")
                         .HasColumnName("from_status");
 
                     b.Property<Guid>("OperationId")
@@ -128,8 +121,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("recorded_at");
 
-                    b.Property<EnrollmentStatus>("ToStatus")
-                        .HasColumnType("sm_enrollment_status")
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("to_status");
 
                     b.HasKey("EnrollmentId", "SchoolId", "EnrollmentRevision");
@@ -148,7 +142,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.GroupRosterMember", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.GroupRosterMember", b =>
                 {
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid")
@@ -187,8 +181,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("enrollment_started_at");
 
-                    b.Property<EnrollmentStatus>("EnrollmentStatus")
-                        .HasColumnType("sm_enrollment_status")
+                    b.Property<string>("EnrollmentStatus")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("enrollment_status");
 
                     b.Property<DateTimeOffset>("JoinedAt")
@@ -219,7 +214,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.GroupRosterRevision", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.GroupRosterRevision", b =>
                 {
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid")
@@ -251,7 +246,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.MembershipPermissionGrant", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.MembershipPermissionGrant", b =>
                 {
                     b.Property<Guid>("GrantId")
                         .HasColumnType("uuid")
@@ -277,8 +272,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("membership_id");
 
-                    b.Property<Permission>("Permission")
-                        .HasColumnType("sm_permission")
+                    b.Property<string>("Permission")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("permission");
 
                     b.Property<DateTimeOffset>("StartedAt")
@@ -301,7 +297,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.MembershipReview", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.MembershipReview", b =>
                 {
                     b.Property<Guid>("ReviewId")
                         .ValueGeneratedOnAdd()
@@ -369,7 +365,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                     b.ToTable("membership_review", (string)null);
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.School", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.School", b =>
                 {
                     b.Property<Guid>("SchoolId")
                         .HasColumnType("uuid")
@@ -389,8 +385,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
 
-                    b.Property<SchoolStatus>("Status")
-                        .HasColumnType("sm_status")
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("status");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -407,7 +404,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolCoordination", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolCoordination", b =>
                 {
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid")
@@ -475,7 +472,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                     b.ToTable("school_coordination", (string)null);
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolIntegrationInbox", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolIntegrationInbox", b =>
                 {
                     b.Property<Guid>("EventId")
                         .ValueGeneratedOnAdd()
@@ -519,7 +516,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                     b.ToTable("integration_inbox", (string)null);
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolInvitation", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolInvitation", b =>
                 {
                     b.Property<Guid>("InvitationId")
                         .HasColumnType("uuid")
@@ -578,12 +575,14 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("revoked_operation_id");
 
-                    b.Property<SchoolRole>("Role")
-                        .HasColumnType("sm_role")
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("role");
 
-                    b.Property<InvitationStatus>("Status")
-                        .HasColumnType("sm_invitation_status")
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("status");
 
                     b.Property<Guid>("TargetUserId")
@@ -625,7 +624,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolLearningOutbox", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolLearningOutbox", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -690,7 +689,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                     b.ToTable("school_learning_outbox", (string)null);
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolMembership", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolMembership", b =>
                 {
                     b.Property<Guid>("MembershipId")
                         .HasColumnType("uuid")
@@ -713,8 +712,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
 
-                    b.Property<SchoolRole>("Role")
-                        .HasColumnType("sm_role")
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("role");
 
                     b.Property<DateTimeOffset>("StartedAt")
@@ -739,7 +739,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolOperation", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", b =>
                 {
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid")
@@ -758,8 +758,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("varchar(200)")
                         .HasColumnName("authority_basis");
 
-                    b.Property<OperationChannel>("Channel")
-                        .HasColumnType("sm_channel")
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("channel");
 
                     b.Property<string>("CommandName")
@@ -816,8 +817,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("resulting_school_revision");
 
-                    b.Property<OperationStatus>("Status")
-                        .HasColumnType("sm_operation_status")
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("status");
 
                     b.Property<Guid>("TargetId")
@@ -860,7 +862,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.StudentEnrollment", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.StudentEnrollment", b =>
                 {
                     b.Property<Guid>("EnrollmentId")
                         .HasColumnType("uuid")
@@ -892,8 +894,9 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("started_at");
 
-                    b.Property<EnrollmentStatus>("Status")
-                        .HasColumnType("sm_enrollment_status")
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("status");
 
                     b.Property<DateTimeOffset>("StatusChangedAt")
@@ -926,7 +929,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.StudentGroupMembership", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.StudentGroupMembership", b =>
                 {
                     b.Property<Guid>("MembershipId")
                         .HasColumnType("uuid")
@@ -992,7 +995,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.TeacherGroupAssignment", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.TeacherGroupAssignment", b =>
                 {
                     b.Property<Guid>("AssignmentId")
                         .HasColumnType("uuid")
@@ -1045,7 +1048,7 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.TrainingGroup", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.TrainingGroup", b =>
                 {
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid")
@@ -1107,45 +1110,45 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Branch", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.Branch", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.School", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.School", null)
                         .WithMany()
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("LastOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.EnrollmentStatusHistory", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.EnrollmentStatusHistory", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.StudentEnrollment", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.StudentEnrollment", null)
                         .WithMany()
                         .HasForeignKey("EnrollmentId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("OperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.GroupRosterMember", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.GroupRosterMember", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.GroupRosterRevision", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.GroupRosterRevision", null)
                         .WithMany()
                         .HasForeignKey("GroupId", "SchoolId", "MembershipRevision")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.StudentGroupMembership", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.StudentGroupMembership", null)
                         .WithMany()
                         .HasForeignKey("MembershipId", "SchoolId", "GroupId", "EnrollmentId")
                         .HasPrincipalKey("MembershipId", "SchoolId", "GroupId", "EnrollmentId")
@@ -1153,170 +1156,170 @@ namespace Vairas.SchoolManagement.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.GroupRosterRevision", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.GroupRosterRevision", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.TrainingGroup", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.TrainingGroup", null)
                         .WithMany()
                         .HasForeignKey("GroupId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("OperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.MembershipPermissionGrant", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.MembershipPermissionGrant", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("EndedOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("GrantedOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolMembership", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolMembership", null)
                         .WithMany()
                         .HasForeignKey("MembershipId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolInvitation", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolInvitation", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.School", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.School", null)
                         .WithMany()
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("AcceptedOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("IssuedOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolMembership", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolMembership", null)
                         .WithMany()
                         .HasForeignKey("IssuerMembershipId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.StudentEnrollment", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.StudentEnrollment", null)
                         .WithMany()
                         .HasForeignKey("ResultEnrollmentId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolMembership", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolMembership", null)
                         .WithMany()
                         .HasForeignKey("ResultMembershipId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("RevokedOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolMembership", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolMembership", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.School", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.School", null)
                         .WithMany()
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("LastOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.SchoolOperation", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.School", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.School", null)
                         .WithMany()
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.StudentEnrollment", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.StudentEnrollment", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.School", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.School", null)
                         .WithMany()
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("LastOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.StudentGroupMembership", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.StudentGroupMembership", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.StudentEnrollment", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.StudentEnrollment", null)
                         .WithMany()
                         .HasForeignKey("EnrollmentId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.TrainingGroup", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.TrainingGroup", null)
                         .WithMany()
                         .HasForeignKey("GroupId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("LastOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.TeacherGroupAssignment", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.TeacherGroupAssignment", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.TrainingGroup", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.TrainingGroup", null)
                         .WithMany()
                         .HasForeignKey("GroupId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("LastOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Vairas.SchoolManagement.Domain.TrainingGroup", b =>
+            modelBuilder.Entity("Vairas.SchoolManagement.Domain.Entities.TrainingGroup", b =>
                 {
-                    b.HasOne("Vairas.SchoolManagement.Domain.School", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.School", null)
                         .WithMany()
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.Branch", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.Branch", null)
                         .WithMany()
                         .HasForeignKey("BranchId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Vairas.SchoolManagement.Domain.SchoolOperation", null)
+                    b.HasOne("Vairas.SchoolManagement.Domain.Entities.SchoolOperation", null)
                         .WithMany()
                         .HasForeignKey("LastOperationId", "SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)

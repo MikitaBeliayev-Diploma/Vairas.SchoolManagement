@@ -11,7 +11,7 @@ public sealed class StudentEnrollmentConfiguration : IEntityTypeConfiguration<St
         builder.Property(x => x.CategoryCode).HasColumnType("varchar(20)").IsRequired();
         builder.Property(x => x.StartedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.EndedAt).HasColumnType("timestamptz");
-        builder.Property(x => x.Status).HasColumnType("sm_enrollment_status").IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().IsRequired();
         builder.Property(x => x.StatusChangedAt).HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.Revision).HasColumnType("bigint").IsRequired().IsConcurrencyToken();
         builder.Property(x => x.LastOperationId).HasColumnType("uuid").IsRequired();
