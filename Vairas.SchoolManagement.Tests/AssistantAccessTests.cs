@@ -7,7 +7,7 @@ public sealed class AssistantAccessTests
     public async Task Access_requires_actual_active_membership_and_changes_on_end_rejoin_or_permissions()
     {
         var clock = new FixedClock();
-        var store = new MemoryStore(clock);
+        var store = new TestDatabase(clock);
         var school = Guid.NewGuid();
         var actor = Guid.NewGuid();
         store.Rows.Add(
@@ -18,7 +18,7 @@ public sealed class AssistantAccessTests
                 Status = SchoolStatus.Active,
             }
         );
-        var service = new AssistantAccessService(store, clock);
+        var service = store.Create<AssistantAccessService>(clock);
         Assert.That((await service.ReadAsync(new(school, actor), default)).Allowed, Is.False);
         var member = new SchoolMembership
         {

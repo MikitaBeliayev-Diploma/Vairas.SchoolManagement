@@ -11,7 +11,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
     {
         Client = new();
         Access.PlatformOperatorUserIds = [AdminUser];
-        Coordinator = new(Store, Activity, Access, Client, Clock);
+        Coordinator = Store.Create<SchoolSchedulingService>(Activity, Access, Client, Clock);
     }
 
     [Test]
@@ -199,6 +199,36 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 default
             )
         );
+    }
+
+    [Test]
+    public async Task A_permission_the_membership_already_holds_is_refused_before_the_change_is_recorded()
+    {
+        // The database allows one grant of a permission at a time. The service says so itself, so the change never
+        // reaches Scheduling and no coordination is left waiting.
+        var membership = Store.Rows.OfType<SchoolMembership>().Single(x => x.UserId == AdminUser);
+        await Coordinator.ChangeAsync(
+            School,
+            Guid.NewGuid(),
+            new("GrantPermission", membership.MembershipId, Permission: "SchoolRuleOwner"),
+            Admin,
+            default
+        );
+        var recorded = Store.Rows.OfType<SchoolCoordination>().Count();
+
+        var refused = Business.ThrowsBusinessAsync(async () =>
+            await Coordinator.ChangeAsync(
+                School,
+                Guid.NewGuid(),
+                new("GrantPermission", membership.MembershipId, Permission: "SchoolRuleOwner"),
+                Admin,
+                default
+            )
+        );
+
+        Assert.That((refused.HttpStatus(), refused.Reason.Code), Is.EqualTo((409, "RELATIONSHIP_CONFLICT")));
+        Assert.That(Store.Rows.OfType<SchoolCoordination>().Count(), Is.EqualTo(recorded));
+        Assert.That(Store.Rows.OfType<MembershipPermissionGrant>().Count(), Is.EqualTo(1));
     }
 
     [Test]

@@ -1,7 +1,14 @@
 namespace Vairas.SchoolManagement.Business;
 
-public sealed class NotificationRecipientsService(ISchoolStore store, IUserActivity activity, TimeProvider clock)
-    : INotificationRecipientsService
+public sealed class NotificationRecipientsService(
+    IUnitOfWork unitOfWork,
+    ISchoolRepository schoolRepository,
+    IMembershipRepository membershipRepository,
+    IEnrollmentRepository enrollmentRepository,
+    IOperationRepository operationRepository,
+    IUserActivity activity,
+    TimeProvider clock
+) : INotificationRecipientsService
 {
     public async Task<NotificationRecipientsResponse> ResolveAsync(
         NotificationRecipientsRequest request,
@@ -23,39 +30,22 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
         var started = clock.GetUtcNow();
         School school;
         Guid[] studentIds;
-        await using (var session = await store.OpenAsync(request.SchoolId, false, ct))
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct))
         {
-            school = await session.FindAsync<School>(x => x.SchoolId == request.SchoolId, ct)
+            school = await schoolRepository.FindAsync(request.SchoolId, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
             if (school.Status != SchoolStatus.Active)
             {
                 return new(request.SchoolId, school.Name, school.Revision, [], started.AddSeconds(30));
             }
 
-            if (
-                (
-                    await session.ListAsync<SchoolOperation>(
-                        x =>
-                            x.SchoolId == request.SchoolId
-                            && x.CoordinationRequired
-                            && (
-                                x.Status == OperationStatus.Pending || x.Status == OperationStatus.ReconciliationPending
-                            ),
-                        ct
-                    )
-                ).Count != 0
-            )
+            if ((await operationRepository.ListPendingCoordinationAsync(ct)).Count != 0)
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
-            var now = await session.NowAsync(ct);
-            studentIds = (
-                await session.ListAsync<StudentEnrollment>(
-                    x => x.SchoolId == request.SchoolId && request.EnrollmentIds.Contains(x.EnrollmentId),
-                    ct
-                )
-            )
+            var now = await unitOfWork.NowAsync(ct);
+            studentIds = (await enrollmentRepository.ListByIdsAsync(request.EnrollmentIds, ct))
                 .Where(x =>
                     x.StartedAt <= now
                     && (
@@ -83,8 +73,8 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
             bindings.Add((await activity.BindingAsync("Teacher", teacher, ct), SchoolRole.Teacher));
         }
 
-        await using var verify = await store.OpenAsync(request.SchoolId, false, ct);
-        var current = await verify.FindAsync<School>(x => x.SchoolId == request.SchoolId, ct)
+        await using var verify = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var current = await schoolRepository.FindAsync(request.SchoolId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             current.Status != SchoolStatus.Active
@@ -95,8 +85,8 @@ public sealed class NotificationRecipientsService(ISchoolStore store, IUserActiv
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var time = await verify.NowAsync(ct);
-        var memberships = await verify.ListAsync<SchoolMembership>(x => x.SchoolId == request.SchoolId, ct);
+        var time = await unitOfWork.NowAsync(ct);
+        var memberships = await membershipRepository.ListAsync(ct);
         var users = bindings
             .Where(x =>
                 x.Binding.Active

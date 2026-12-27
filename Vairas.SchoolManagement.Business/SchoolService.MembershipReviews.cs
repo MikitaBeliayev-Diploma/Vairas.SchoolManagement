@@ -24,9 +24,9 @@ public sealed partial class SchoolService : IMembershipReviewService
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        await using (var read = await store.OpenAsync(Guid.Empty, false, ct))
+        await using (var read = await unitOfWork.BeginSharedTransactionAsync(false, ct))
         {
-            var prior = await read.FindAsync<SchoolIntegrationInbox>(x => x.EventId == message.EventId, ct);
+            var prior = await integrationInboxRepository.FindAsync(message.EventId, ct);
             if (prior is not null)
             {
                 return prior.Fingerprint == message.Fingerprint
@@ -48,20 +48,15 @@ public sealed partial class SchoolService : IMembershipReviewService
         }
         else
         {
-            foreach (var school in await store.DiscoverAsync(message.UserId, user.StudentId, ct))
+            foreach (var school in await schoolRepository.ListIdsOfUserAsync(message.UserId, user.StudentId, ct))
             {
-                await using var s = await store.OpenAsync(school, true, ct);
-                var now = await s.NowAsync(ct);
-                var existing = (await s.ListAsync<MembershipReview>(x => x.SourceEventId == message.EventId, ct))
+                await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
+                var now = await unitOfWork.NowAsync(ct);
+                var existing = (await membershipReviewRepository.ListBySourceEventAsync(message.EventId, ct))
                     .Select(x => (x.TargetKind, x.TargetId))
                     .ToHashSet();
                 var targets = new List<(string Kind, Guid Id, string Role)>();
-                foreach (
-                    var m in await s.ListAsync<SchoolMembership>(
-                        x => x.SchoolId == school && x.UserId == message.UserId,
-                        ct
-                    )
-                )
+                foreach (var m in await membershipRepository.ListOfUserAsync(message.UserId, ct))
                 {
                     if (m.EndedAt is null || m.EndedAt > now)
                     {
@@ -71,12 +66,7 @@ public sealed partial class SchoolService : IMembershipReviewService
 
                 if (user.StudentId is Guid student)
                 {
-                    foreach (
-                        var e in await s.ListAsync<StudentEnrollment>(
-                            x => x.SchoolId == school && x.StudentId == student && x.Status == EnrollmentStatus.Active,
-                            ct
-                        )
-                    )
+                    foreach (var e in await enrollmentRepository.ListActiveOfStudentAsync(student, ct))
                     {
                         targets.Add(("Enrollment", e.EnrollmentId, "Student"));
                     }
@@ -84,7 +74,7 @@ public sealed partial class SchoolService : IMembershipReviewService
 
                 foreach (var (kind, id, role) in targets.Where(x => !existing.Contains((x.Kind, x.Id))))
                 {
-                    s.Add(
+                    membershipReviewRepository.Add(
                         new MembershipReview
                         {
                             ReviewId = Guid.NewGuid(),
@@ -100,18 +90,18 @@ public sealed partial class SchoolService : IMembershipReviewService
                     );
                     raised++;
                 }
-                await s.CommitAsync(ct);
+                await transaction.CommitAsync(ct);
             }
             outcome = raised > 0 ? "ReviewsRaised" : "NoActiveRelationships";
         }
-        await using var write = await store.OpenAsync(Guid.Empty, true, ct);
-        var concurrent = await write.FindAsync<SchoolIntegrationInbox>(x => x.EventId == message.EventId, ct);
+        await using var write = await unitOfWork.BeginSharedTransactionAsync(true, ct);
+        var concurrent = await integrationInboxRepository.FindAsync(message.EventId, ct);
         if (concurrent is not null)
         {
             return new(concurrent.Outcome, concurrent.ReviewsRaised);
         }
 
-        write.Add(
+        integrationInboxRepository.Add(
             new SchoolIntegrationInbox
             {
                 EventId = message.EventId,
@@ -120,7 +110,7 @@ public sealed partial class SchoolService : IMembershipReviewService
                 Fingerprint = message.Fingerprint,
                 Outcome = outcome,
                 ReviewsRaised = raised,
-                ProcessedAt = await write.NowAsync(ct),
+                ProcessedAt = await unitOfWork.NowAsync(ct),
             }
         );
         await write.CommitAsync(ct);
@@ -134,13 +124,8 @@ public sealed partial class SchoolService : IMembershipReviewService
         CancellationToken ct
     )
     {
-        await using var s = await Open(school, actor, true, false, ct);
-        return (
-            await s.ListAsync<MembershipReview>(
-                x => x.SchoolId == school && (includeResolved || x.ResolvedAt == null),
-                ct
-            )
-        )
+        await using var transaction = await Open(school, actor, true, false, ct);
+        return (await membershipReviewRepository.ListAsync(includeResolved, ct))
             .OrderBy(x => x.RaisedAt)
             .ThenBy(x => x.ReviewId)
             .Select(ReviewDto)
@@ -162,8 +147,8 @@ public sealed partial class SchoolService : IMembershipReviewService
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        await using var s = await Open(school, actor, true, true, ct);
-        var row = await s.FindAsync<MembershipReview>(x => x.ReviewId == review && x.SchoolId == school, ct)
+        await using var transaction = await Open(school, actor, true, true, ct);
+        var row = await membershipReviewRepository.FindAsync(review, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (row.ResolvedAt is not null)
         {
@@ -172,10 +157,10 @@ public sealed partial class SchoolService : IMembershipReviewService
                 : throw new ConflictException(FailureReasons.ReviewAlreadyResolved);
         }
 
-        row.ResolvedAt = await s.NowAsync(ct);
+        row.ResolvedAt = await unitOfWork.NowAsync(ct);
         row.ResolvedByUserId = actor.UserId;
         row.ResolutionNote = note;
-        await s.CommitAsync(ct);
+        await transaction.CommitAsync(ct);
         return ReviewDto(row);
     }
 
@@ -207,13 +192,10 @@ public sealed partial class SchoolService : IMembershipReviewService
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        await using var s = await Open(school, actor, true, true, ct);
-        var row = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == enrollment, ct)
+        await using var transaction = await Open(school, actor, true, true, ct);
+        var row = await enrollmentRepository.FindAsync(enrollment, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
-        var replay = await s.FindAsync<MembershipReview>(
-            x => x.SourceEventId == operation && x.TargetKind == "Enrollment" && x.TargetId == enrollment,
-            ct
-        );
+        var replay = await membershipReviewRepository.FindOfEnrollmentBySourceAsync(operation, enrollment, ct);
         if (replay is not null)
         {
             return replay.SchoolId == school && replay.ReasonCode == reason
@@ -222,16 +204,9 @@ public sealed partial class SchoolService : IMembershipReviewService
         }
 
         if (
-            (
-                await s.ListAsync<MembershipReview>(
-                    x =>
-                        x.SchoolId == school
-                        && x.TargetKind == "Enrollment"
-                        && x.TargetId == enrollment
-                        && x.ResolvedAt == null,
-                    ct
-                )
-            ).Any(x => IdentityHoldReasons.Contains(x.ReasonCode))
+            (await membershipReviewRepository.ListOpenOfEnrollmentAsync(enrollment, ct)).Any(x =>
+                IdentityHoldReasons.Contains(x.ReasonCode)
+            )
         )
         {
             throw new ConflictException(FailureReasons.IdentityHoldExists);
@@ -256,10 +231,10 @@ public sealed partial class SchoolService : IMembershipReviewService
             SubjectRole = "Student",
             SubjectUserId = subject,
             SourceEventId = operation,
-            RaisedAt = await s.NowAsync(ct),
+            RaisedAt = await unitOfWork.NowAsync(ct),
         };
-        s.Add(hold);
-        await s.CommitAsync(ct);
+        membershipReviewRepository.Add(hold);
+        await transaction.CommitAsync(ct);
         return ReviewDto(hold);
     }
 

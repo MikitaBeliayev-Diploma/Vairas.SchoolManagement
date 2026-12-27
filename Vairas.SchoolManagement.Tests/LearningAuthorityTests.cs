@@ -4,7 +4,7 @@ namespace Vairas.SchoolManagement.Tests;
 [TestFixture, Category("Unit")]
 public sealed class LearningAuthorityTests : BusinessFixture
 {
-    private SchoolLearningService Learning => new(Store, Activity, Clock);
+    private SchoolLearningService Learning => Store.Create<SchoolLearningService>(Activity, Clock);
 
     private TeacherGroupAssignment Assigned(Guid group)
     {

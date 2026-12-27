@@ -127,13 +127,12 @@ public sealed class SchoolIntegrationTests
             );
             await db.SaveChangesAsync();
         }
-        var store = new SchoolStore(
-            new Microsoft.EntityFrameworkCore.Infrastructure.PooledDbContextFactory<SchoolDbContext>(
-                new DbContextOptionsBuilder<SchoolDbContext>().UseSchool(env.SchoolRuntime).Options
-            )
-        );
-        var service = new SchoolService(
-            store,
+        await using var persistence = new ServiceCollection()
+            .AddPersistence(_ => env.SchoolRuntime)
+            .BuildServiceProvider();
+        await using var services = persistence.CreateAsyncScope();
+        var service = ActivatorUtilities.CreateInstance<SchoolService>(
+            services.ServiceProvider,
             new MemoryActivity { Profiles = new(user, "Inactive", 2, null, Guid.NewGuid(), null) },
             new SchoolAccessOptions(),
             TimeProvider.System
@@ -159,9 +158,11 @@ public sealed class SchoolIntegrationTests
                 Is.Null
             );
         }
-        await using (var other = await store.OpenAsync(Guid.NewGuid(), false, default))
+        var unitOfWork = services.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await using (await unitOfWork.BeginTransactionAsync(Guid.NewGuid(), false, default))
         {
-            Assert.That(await other.ListAsync<MembershipReview>(x => true, default), Is.Empty);
+            var visible = services.ServiceProvider.GetRequiredService<SchoolDbContext>().MembershipReviews;
+            Assert.That(await visible.ToArrayAsync(), Is.Empty);
         }
 
         var scope = $"SELECT set_config('vairas.school_id','{school}',false);";
@@ -435,15 +436,15 @@ public sealed class SchoolIntegrationTests
             last = new DateTimeOffset((DateTime)(await insert.ExecuteScalarAsync())!, TimeSpan.Zero);
         }
         using var scope = env.Factory.Services.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<ISchoolStore>();
-        await using (var write = await store.OpenAsync(school, true, default))
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await using (await unitOfWork.BeginTransactionAsync(school, true, default))
         {
-            Assert.That(await write.NowAsync(default), Is.GreaterThan(last));
+            Assert.That(await unitOfWork.NowAsync(default), Is.GreaterThan(last));
         }
 
-        await using (var read = await store.OpenAsync(school, false, default))
+        await using (await unitOfWork.BeginTransactionAsync(school, false, default))
         {
-            Assert.That(await read.NowAsync(default), Is.LessThan(last));
+            Assert.That(await unitOfWork.NowAsync(default), Is.LessThan(last));
         }
     }
 
@@ -1056,7 +1057,7 @@ public sealed class SchoolIntegrationTests
             var candidates = new List<SchoolInvitation>();
             foreach (var school in schools)
             {
-                var rows = await SchoolStore.OwnInvitationPage(db, school, target, 3, cursor).ToArrayAsync();
+                var rows = await InvitationRepository.PageOfTarget(db, school, target, 3, cursor).ToArrayAsync();
                 Assert.That(rows.Length, Is.LessThanOrEqualTo(3));
                 candidates.AddRange(rows);
             }

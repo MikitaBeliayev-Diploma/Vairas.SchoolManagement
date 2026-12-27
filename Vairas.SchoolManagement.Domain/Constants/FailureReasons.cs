@@ -28,6 +28,12 @@ public static class FailureReasons
         "REVISION_CONFLICT",
         "The command conflicts with current state."
     );
+
+    /// <summary>The change would overlap a relationship that already holds, such as a permission granted twice.</summary>
+    public static readonly FailureReason RelationshipConflict = new(
+        "RELATIONSHIP_CONFLICT",
+        "The command conflicts with existing state."
+    );
     public static readonly FailureReason OperationKeyReuse = new(
         "OPERATION_KEY_REUSE",
         "The command conflicts with current state."

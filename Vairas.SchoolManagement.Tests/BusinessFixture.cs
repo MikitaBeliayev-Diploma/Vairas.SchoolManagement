@@ -3,7 +3,7 @@ namespace Vairas.SchoolManagement.Tests;
 public abstract class BusinessFixture
 {
     protected FixedClock Clock = null!;
-    protected MemoryStore Store = null!;
+    protected TestDatabase Store = null!;
     protected MemoryActivity Activity = null!;
     protected SchoolAccessOptions Access = null!;
     protected SchoolService Service = null!;
@@ -26,7 +26,7 @@ public abstract class BusinessFixture
         Store = new(Clock);
         Activity = new();
         Access = new();
-        Service = new(Store, Activity, Access, Clock);
+        Service = Store.Create<SchoolService>(Activity, Access, Clock);
         School = Guid.NewGuid();
         AdminUser = Guid.NewGuid();
         Target = Guid.NewGuid();

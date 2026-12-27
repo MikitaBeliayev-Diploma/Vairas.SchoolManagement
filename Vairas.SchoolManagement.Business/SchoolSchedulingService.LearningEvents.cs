@@ -3,7 +3,6 @@ namespace Vairas.SchoolManagement.Business;
 public sealed partial class SchoolSchedulingService
 {
     private async Task QueueLearningEvents(
-        ISchoolSession s,
         SchoolCoordination coordination,
         SchoolChangeRequest request,
         CancellationToken ct
@@ -19,7 +18,7 @@ public sealed partial class SchoolSchedulingService
             var id = request.Kind == "EndEnrollment" ? request.TargetId : coordination.ResultId;
             var enrollment =
                 request.Kind == "EndEnrollment"
-                    ? await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == id, ct)
+                    ? await enrollmentRepository.FindAsync(id, ct)
                         ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
                     : new StudentEnrollment
                     {
@@ -54,7 +53,7 @@ public sealed partial class SchoolSchedulingService
                     endReason = enrollment.Status.ToString(),
                     endedAt = coordination.EffectiveFrom,
                 };
-            s.Add(
+            learningOutboxRepository.Add(
                 new SchoolLearningOutbox
                 {
                     Id = Guid.NewGuid(),
@@ -74,7 +73,7 @@ public sealed partial class SchoolSchedulingService
         }
         // Group and membership facts are published for subscribers that keep their own projections (AsyncAPI: school-management).
         void Fact(string type, Guid aggregate, object payload) =>
-            s.Add(
+            learningOutboxRepository.Add(
                 new SchoolLearningOutbox
                 {
                     Id = Guid.NewGuid(),
@@ -120,10 +119,8 @@ public sealed partial class SchoolSchedulingService
 
         if (request.Kind == "EndMembership")
         {
-            var member = await s.FindAsync<SchoolMembership>(
-                x => x.SchoolId == school && x.MembershipId == request.TargetId,
-                ct
-            ) ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+            var member = await membershipRepository.FindAsync(request.TargetId, ct)
+                ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             Fact(
                 "SchoolMembershipEnded",
                 member.MembershipId,
@@ -149,7 +146,7 @@ public sealed partial class SchoolSchedulingService
                 or "RemoveGroup"
         )
         {
-            s.Add(
+            learningOutboxRepository.Add(
                 new SchoolLearningOutbox
                 {
                     Id = Guid.NewGuid(),

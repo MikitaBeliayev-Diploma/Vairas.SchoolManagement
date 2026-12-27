@@ -13,7 +13,6 @@ public static class ConfigureDependencyInjection
         services.AddScoped<INotificationRecipientsService, NotificationRecipientsService>();
         services.AddScoped<ISchoolLearningService, SchoolLearningService>();
         services.AddScoped<ISchoolSchedulingService, SchoolSchedulingService>();
-        services.AddScoped<ICoordinationQueue, CoordinationQueue>();
         services.AddScoped<ISchoolActorFactory, SchoolActorFactory>();
         return services;
     }

@@ -19,15 +19,15 @@ public sealed class SchoolCoordinationWorker(
         {
             try
             {
-                using var scope = scopes.CreateScope();
-                var queue = scope.ServiceProvider.GetRequiredService<ICoordinationQueue>();
-                foreach (var item in await queue.PendingAsync(ct))
+                foreach (var item in await PendingAsync(ct))
                 {
                     try
                     {
+                        // Each change is resumed in a scope of its own, so a failed one leaves nothing behind.
+                        using var scope = scopes.CreateScope();
                         await scope
                             .ServiceProvider.GetRequiredService<ISchoolSchedulingService>()
-                            .ResumeAsync(item.School, item.Operation, ct);
+                            .ResumeAsync(item.SchoolId, item.OperationId, ct);
                     }
                     catch (Exception e) when (!ct.IsCancellationRequested)
                     {
@@ -46,5 +46,13 @@ public sealed class SchoolCoordinationWorker(
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
             }
         }
+    }
+
+    private async Task<IReadOnlyList<(Guid SchoolId, Guid OperationId)>> PendingAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        return await scope
+            .ServiceProvider.GetRequiredService<IOperationRepository>()
+            .ListPendingCoordinationOfAllSchoolsAsync(ct);
     }
 }

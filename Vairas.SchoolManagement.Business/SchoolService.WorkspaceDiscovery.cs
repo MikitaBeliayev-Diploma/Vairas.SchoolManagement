@@ -8,12 +8,9 @@ public sealed partial class SchoolService
         CancellationToken ct
     )
     {
-        await using var session = await Open(school, actor, true, false, ct);
-        var now = await session.NowAsync(ct);
-        var members = await session.ListAsync<SchoolMembership>(
-            x => x.SchoolId == school && x.Role == SchoolRole.Teacher,
-            ct
-        );
+        await using var transaction = await Open(school, actor, true, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
+        var members = await membershipRepository.ListInRoleAsync(SchoolRole.Teacher, ct);
         var result = new List<TeacherResourceResponse>();
         foreach (var member in members.Where(x => SchoolRules.Effective(x, now)))
         {
@@ -30,26 +27,21 @@ public sealed partial class SchoolService
     {
         SchoolRules.Fresh(actor, clock.GetUtcNow());
         var result = new List<WorkspaceResponse>();
-        foreach (var id in await store.DiscoverAsync(actor.UserId, actor.StudentId, ct))
+        foreach (var id in await schoolRepository.ListIdsOfUserAsync(actor.UserId, actor.StudentId, ct))
         {
-            await using var s = await store.OpenAsync(id, false, ct);
-            var now = await s.NowAsync(ct);
-            var memberships = (
-                await s.ListAsync<SchoolMembership>(x => x.SchoolId == id && x.UserId == actor.UserId, ct)
-            )
+            await using var transaction = await unitOfWork.BeginTransactionAsync(id, false, ct);
+            var now = await unitOfWork.NowAsync(ct);
+            var memberships = (await membershipRepository.ListOfUserAsync(actor.UserId, ct))
                 .Where(x => SchoolRules.Effective(x, now))
                 .ToArray();
-            var row = await s.FindAsync<School>(x => x.SchoolId == id, ct);
+            var row = await schoolRepository.FindAsync(id, ct);
             if (row is null || row.Status != SchoolStatus.Active || memberships.Length == 0)
             {
                 continue;
             }
 
             var ids = memberships.Select(x => x.MembershipId).ToArray();
-            var grants = await s.ListAsync<MembershipPermissionGrant>(
-                x => x.SchoolId == id && ids.Contains(x.MembershipId),
-                ct
-            );
+            var grants = await membershipRepository.ListGrantsAsync(ids, ct);
             result.Add(
                 new(
                     id,
@@ -111,26 +103,23 @@ public sealed partial class SchoolService
         CancellationToken ct
     )
     {
-        await using var session = await Open(school, actor, false, false, ct);
-        var administrator = await Admin(session, school, actor.UserId, await session.NowAsync(ct), ct) is not null;
+        await using var transaction = await Open(school, actor, false, false, ct);
+        var administrator = await Admin(school, actor.UserId, await unitOfWork.NowAsync(ct), ct) is not null;
         var learners = administrator
-            ? (await session.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.Role == SchoolRole.Student, ct))
+            ? (await membershipRepository.ListInRoleAsync(SchoolRole.Student, ct))
                 .Select(x => x.UserId)
                 .Distinct()
                 .ToArray()
             : [];
-        var rows = await session.ListAsync<StudentEnrollment>(x => x.SchoolId == school, ct);
+        var rows = await enrollmentRepository.ListAsync(ct);
         var result = new List<EnrollmentResponse>();
         foreach (var row in rows)
         {
             try
             {
-                var visible = await EnrollmentAsync(school, row.EnrollmentId, actor, ct);
-                var now = await session.NowAsync(ct);
-                var assignments = await session.ListAsync<StudentGroupMembership>(
-                    x => x.SchoolId == school && x.EnrollmentId == row.EnrollmentId,
-                    ct
-                );
+                var visible = await VisibleEnrollmentAsync(school, row.EnrollmentId, actor, ct);
+                var now = await unitOfWork.NowAsync(ct);
+                var assignments = await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(row.EnrollmentId, ct);
                 var current = assignments
                     .Where(x => x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now))
                     .OrderByDescending(x => x.JoinedAt)

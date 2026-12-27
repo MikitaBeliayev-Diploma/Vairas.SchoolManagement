@@ -51,18 +51,18 @@ public sealed partial class SchoolService
             }
         }
         // All remote checks finish before the local snapshot. No School lock spans RPC.
-        await using var s = await store.OpenAsync(request.SchoolId, false, ct);
-        var now = await s.NowAsync(ct);
-        var school = await s.FindAsync<School>(x => x.SchoolId == request.SchoolId, ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
+        var school = await schoolRepository.FindAsync(request.SchoolId, ct);
         if (school is null)
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
         Branch? branch = request.BranchId is Guid branchId
-            ? await s.FindAsync<Branch>(x => x.SchoolId == request.SchoolId && x.BranchId == branchId, ct)
+            ? await schoolRepository.FindBranchAsync(branchId, ct)
             : null;
-        var memberships = await s.ListAsync<SchoolMembership>(x => x.SchoolId == request.SchoolId, ct);
+        var memberships = await membershipRepository.ListAsync(ct);
         var administrator = request.ActorUserId is Guid actorId
             ? memberships.SingleOrDefault(x =>
                 x.UserId == actorId && x.Role == SchoolRole.Administrator && SchoolRules.Effective(x, now)
@@ -76,16 +76,7 @@ public sealed partial class SchoolService
                 && SchoolRules.Effective(x, now)
                 && (!request.SchoolMembershipId.HasValue || x.MembershipId == request.SchoolMembershipId.Value)
             );
-        var pending =
-            (
-                await s.ListAsync<SchoolOperation>(
-                    x =>
-                        x.SchoolId == request.SchoolId
-                        && x.CoordinationRequired
-                        && (x.Status == OperationStatus.Pending || x.Status == OperationStatus.ReconciliationPending),
-                    ct
-                )
-            ).Count > 0;
+        var pending = (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0;
         if (pending || now >= deadline)
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);

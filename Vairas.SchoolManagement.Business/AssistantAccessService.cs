@@ -1,30 +1,25 @@
 namespace Vairas.SchoolManagement.Business;
 
-public sealed class AssistantAccessService(ISchoolStore store, TimeProvider clock) : IAssistantAccessService
+public sealed class AssistantAccessService(
+    IUnitOfWork unitOfWork,
+    ISchoolRepository schoolRepository,
+    IMembershipRepository membershipRepository,
+    TimeProvider clock
+) : IAssistantAccessService
 {
     public async Task<AssistantAccessResponse> ReadAsync(AssistantAccessRequest request, CancellationToken ct)
     {
         SchoolRules.Id(request.SchoolId);
         SchoolRules.Id(request.ActorUserId);
-        await using var session = await store.OpenAsync(request.SchoolId, false, ct);
-        var now = await session.NowAsync(ct);
-        var school = await session.FindAsync<School>(s => s.SchoolId == request.SchoolId, ct);
-        var memberships = (
-            await session.ListAsync<SchoolMembership>(
-                m => m.SchoolId == request.SchoolId && m.UserId == request.ActorUserId,
-                ct
-            )
-        )
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
+        var school = await schoolRepository.FindAsync(request.SchoolId, ct);
+        var memberships = (await membershipRepository.ListOfUserAsync(request.ActorUserId, ct))
             .Where(m => SchoolRules.Effective(m, now))
             .OrderBy(m => m.MembershipId)
             .ToArray();
         var membershipIds = memberships.Select(m => m.MembershipId).ToArray();
-        var grants = (
-            await session.ListAsync<MembershipPermissionGrant>(
-                g => g.SchoolId == request.SchoolId && membershipIds.Contains(g.MembershipId),
-                ct
-            )
-        )
+        var grants = (await membershipRepository.ListGrantsAsync(membershipIds, ct))
             .Where(g => g.StartedAt <= now && (g.EndedAt is null || g.EndedAt > now))
             .OrderBy(g => g.GrantId)
             .ToArray();

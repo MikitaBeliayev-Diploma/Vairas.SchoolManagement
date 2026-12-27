@@ -19,8 +19,8 @@ public sealed partial class SchoolService
             SchoolRules.Revision(revision);
         }
 
-        await using var s = await store.OpenAsync(school, false, ct);
-        var g = await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == group, ct)
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var g = await trainingGroupRepository.FindAsync(group, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (!SchoolRules.Covers(g.StartedAt, g.EndedAt, from, to))
         {
@@ -30,31 +30,22 @@ public sealed partial class SchoolService
         var selected = revision ?? g.MembershipRevision;
         if (!revision.HasValue)
         {
-            if (await s.FindAsync<School>(x => x.SchoolId == school && x.Status == SchoolStatus.Active, ct) is null)
+            if (await schoolRepository.FindActiveAsync(school, ct) is null)
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            if (await HasPendingCoordinationAsync(s, school, ct))
+            if (await HasPendingCoordinationAsync(school, ct))
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
         }
-        if (
-            await s.FindAsync<GroupRosterRevision>(
-                x => x.SchoolId == school && x.GroupId == group && x.MembershipRevision == selected,
-                ct
-            )
-            is null
-        )
+        if (await trainingGroupRepository.FindRosterRevisionAsync(group, selected, ct) is null)
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
-        var members = await s.ListAsync<GroupRosterMember>(
-            x => x.SchoolId == school && x.GroupId == group && x.MembershipRevision == selected,
-            ct
-        );
+        var members = await trainingGroupRepository.ListRosterMembersAsync(group, selected, ct);
         var eligible = members
             .Where(x =>
                 SchoolRules.Covers(x.JoinedAt, x.LeftAt, from, to)
@@ -92,20 +83,20 @@ public sealed partial class SchoolService
         SchoolRules.Id(teacher);
         StudentEnrollment row;
         SchoolMembership[] roles;
-        await using (var s = await store.OpenAsync(school, false, ct))
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct))
         {
-            if (await s.FindAsync<School>(x => x.SchoolId == school && x.Status == SchoolStatus.Active, ct) is null)
+            if (await schoolRepository.FindActiveAsync(school, ct) is null)
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
 
-            var now = await s.NowAsync(ct);
-            row = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == enrollment, ct)
+            var now = await unitOfWork.NowAsync(ct);
+            row = await enrollmentRepository.FindAsync(enrollment, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
-            roles = (await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == actor, ct))
+            roles = (await membershipRepository.ListOfUserAsync(actor, ct))
                 .Where(x => SchoolRules.Effective(x, now))
                 .ToArray();
-            if (roles.Length == 0 || await HasPendingCoordinationAsync(s, school, ct))
+            if (roles.Length == 0 || await HasPendingCoordinationAsync(school, ct))
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
@@ -137,22 +128,20 @@ public sealed partial class SchoolService
         await activity.RequireActiveAsync(studentBinding.UserId, ct);
         await activity.RequireActiveAsync(teacherBinding.UserId, ct);
         // Re-read local eligibility after external calls; no SQL lock spans RPC.
-        await using var final = await store.OpenAsync(school, false, ct);
-        var time = await final.NowAsync(ct);
-        var current = await final.FindAsync<StudentEnrollment>(
-            x => x.SchoolId == school && x.EnrollmentId == enrollment,
-            ct
-        ) ?? throw new NotFoundException(FailureReasons.NotFound);
+        await using var final = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var time = await unitOfWork.NowAsync(ct);
+        var current = await enrollmentRepository.FindAsync(enrollment, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             current.Revision != row.Revision
-            || await final.FindAsync<School>(x => x.SchoolId == school && x.Status == SchoolStatus.Active, ct) is null
-            || await HasPendingCoordinationAsync(final, school, ct)
+            || await schoolRepository.FindActiveAsync(school, ct) is null
+            || await HasPendingCoordinationAsync(school, ct)
         )
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var all = await final.ListAsync<SchoolMembership>(x => x.SchoolId == school, ct);
+        var all = await membershipRepository.ListAsync(ct);
         if (time >= deadline)
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);

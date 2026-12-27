@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Domain.Entities;
 
-public sealed class Branch
+public sealed class Branch : ISchoolRow
 {
     public Guid BranchId { get; set; }
     public Guid SchoolId { get; set; }

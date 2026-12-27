@@ -16,7 +16,7 @@ public sealed class StoredFormatTests : BusinessFixture
     {
         Client = new();
         Access.PlatformOperatorUserIds = [AdminUser];
-        Coordinator = new(Store, Activity, Access, Client, Clock);
+        Coordinator = Store.Create<SchoolSchedulingService>(Activity, Access, Client, Clock);
     }
 
     private static string Hash(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
@@ -216,7 +216,7 @@ public sealed class StoredFormatTests : BusinessFixture
     public async Task The_access_stamp_of_the_assistant_is_the_hash_of_the_school_the_actor_and_their_authority()
     {
         var membership = Store.Rows.OfType<SchoolMembership>().Single(x => x.UserId == AdminUser).MembershipId;
-        var access = await new AssistantAccessService(Store, Clock).ReadAsync(new(School, AdminUser), default);
+        var access = await Store.Create<AssistantAccessService>(Clock).ReadAsync(new(School, AdminUser), default);
         Assert.That(
             access.AccessStamp,
             Is.EqualTo(

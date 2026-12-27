@@ -29,39 +29,37 @@ public sealed partial class SchoolSchedulingService
 
         var fingerprint = SchoolRules.Fingerprint("Coordinate:" + request.Kind, request.TargetId, request, actor);
         await activity.RequireActiveAsync(actor.UserId, ct);
-        await using (var replay = await store.OpenAsync(school, false, ct))
+        bool recorded;
+        await using (var replay = await unitOfWork.BeginTransactionAsync(school, false, ct))
         {
-            var saved = await replay.FindAsync<SchoolCoordination>(
-                x => x.SchoolId == school && x.OperationId == operation,
-                ct
-            );
-            if (saved is not null)
+            var saved = await operationRepository.FindCoordinationAsync(operation, ct);
+            if (saved is not null && (saved.Fingerprint != fingerprint || saved.ActorUserId != actor.UserId))
             {
-                if (saved.Fingerprint != fingerprint || saved.ActorUserId != actor.UserId)
-                {
-                    throw new ConflictException(FailureReasons.IdempotencyKeyReused);
-                }
-
-                return await ResumeAsync(school, operation, ct);
+                throw new ConflictException(FailureReasons.IdempotencyKeyReused);
             }
+
+            recorded = saved is not null;
             // AC-006: only a current administrator (or the platform operator) learns anything about the referenced
             // student, teacher, group or programme; everyone else gets the same 404 before any owner is asked.
-            if (request.Kind != "AcceptInvitation" && !Operator(actor.UserId))
+            if (!recorded && request.Kind != "AcceptInvitation" && !Operator(actor.UserId))
             {
-                var now = await replay.NowAsync(ct);
+                var now = await unitOfWork.NowAsync(ct);
                 if (
-                    !(
-                        await replay.ListAsync<SchoolMembership>(
-                            x => x.SchoolId == school && x.UserId == actor.UserId && x.Role == SchoolRole.Administrator,
-                            ct
-                        )
-                    ).Any(x => Current(x, now))
+                    !(await membershipRepository.ListOfUserInRoleAsync(actor.UserId, SchoolRole.Administrator, ct)).Any(
+                        x => Current(x, now)
+                    )
                 )
                 {
                     throw new NotFoundException(FailureReasons.NotFound);
                 }
             }
         }
+        // The same command sent again continues the change it already recorded.
+        if (recorded)
+        {
+            return await ResumeAsync(school, operation, ct);
+        }
+
         Guid? targetUser = null;
         if (request.StudentId is Guid student)
         {
@@ -85,15 +83,11 @@ public sealed partial class SchoolSchedulingService
         }
         if (request.Kind == "AcceptInvitation")
         {
-            await using var read = await store.OpenAsync(school, false, ct);
-            var invitation = await read.FindAsync<SchoolInvitation>(
-                x => x.SchoolId == school && x.InvitationId == request.TargetId && x.TargetUserId == actor.UserId,
-                ct
-            ) ?? throw new NotFoundException(FailureReasons.NotFound);
-            var issuer = await read.FindAsync<SchoolOperation>(
-                x => x.SchoolId == school && x.OperationId == invitation.IssuedOperationId,
-                ct
-            ) ?? throw new NotFoundException(FailureReasons.NotFound);
+            await using var read = await unitOfWork.BeginTransactionAsync(school, false, ct);
+            var invitation = await invitationRepository.FindOfTargetAsync(request.TargetId, actor.UserId, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
+            var issuer = await operationRepository.FindAsync(invitation.IssuedOperationId, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             await activity.RequireActiveAsync(issuer.ActorUserId, ct);
             if (
                 invitation.Role == SchoolRole.Student && actor.StudentId is null
@@ -129,15 +123,9 @@ public sealed partial class SchoolSchedulingService
                 throw new BadRequestException(FailureReasons.ValidationFailed);
             }
             // A group of another school (or none) is denied here, before Learning is asked anything about it (AC-006).
-            await using (var local = await store.OpenAsync(school, false, ct))
+            await using (var local = await unitOfWork.BeginTransactionAsync(school, false, ct))
             {
-                if (
-                    await local.FindAsync<TrainingGroup>(
-                        x => x.SchoolId == school && x.GroupId == group && x.EndedAt == null,
-                        ct
-                    )
-                    is null
-                )
+                if (await trainingGroupRepository.FindOpenAsync(group, ct) is null)
                 {
                     throw new NotFoundException(FailureReasons.NotFound);
                 }
@@ -161,25 +149,17 @@ public sealed partial class SchoolSchedulingService
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            await using var read = await store.OpenAsync(school, false, ct);
+            await using var read = await unitOfWork.BeginTransactionAsync(school, false, ct);
             var membership =
-                request.Kind == "GrantPermission"
-                    ? await read.FindAsync<SchoolMembership>(
-                        x => x.SchoolId == school && x.MembershipId == request.TargetId,
-                        ct
-                    )
-                    : null;
+                request.Kind == "GrantPermission" ? await membershipRepository.FindAsync(request.TargetId, ct) : null;
             if (membership is not null)
             {
                 await activity.RequireActiveAsync(membership.UserId, ct);
             }
         }
-        await using (var s = await store.OpenAsync(school, true, ct))
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct))
         {
-            var old = await s.FindAsync<SchoolCoordination>(
-                x => x.SchoolId == school && x.OperationId == operation,
-                ct
-            );
+            var old = await operationRepository.FindCoordinationAsync(operation, ct);
             if (old is not null)
             {
                 if (old.Fingerprint != fingerprint || old.ActorUserId != actor.UserId)
@@ -190,38 +170,22 @@ public sealed partial class SchoolSchedulingService
             else
             {
                 // An Idempotency-Key already used by a different School command is a client error (409), never a server failure.
-                if (
-                    await s.FindAsync<SchoolOperation>(x => x.SchoolId == school && x.OperationId == operation, ct)
-                    is not null
-                )
+                if (await operationRepository.FindAsync(operation, ct) is not null)
                 {
                     throw new ConflictException(FailureReasons.IdempotencyKeyReused);
                 }
 
-                var row = await s.FindAsync<School>(x => x.SchoolId == school, ct)
+                var row = await schoolRepository.FindAsync(school, ct)
                     ?? throw new NotFoundException(FailureReasons.NotFound);
-                var now = await s.NowAsync(ct);
-                if (
-                    (
-                        await s.ListAsync<SchoolOperation>(
-                            x =>
-                                x.SchoolId == school
-                                && x.CoordinationRequired
-                                && (
-                                    x.Status == OperationStatus.Pending
-                                    || x.Status == OperationStatus.ReconciliationPending
-                                ),
-                            ct
-                        )
-                    ).Count > 0
-                )
+                var now = await unitOfWork.NowAsync(ct);
+                if ((await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0)
                 {
                     throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
-                await ValidateChange(s, school, request, actor.UserId, now, ct);
+                await ValidateChange(school, request, actor.UserId, now, ct);
                 var result = Guid.NewGuid();
-                s.Add(
+                operationRepository.Add(
                     new SchoolCoordination
                     {
                         SchoolId = school,
@@ -235,7 +199,7 @@ public sealed partial class SchoolSchedulingService
                         ResultId = result,
                     }
                 );
-                s.Add(
+                operationRepository.Add(
                     new SchoolOperation
                     {
                         SchoolId = school,
@@ -256,14 +220,13 @@ public sealed partial class SchoolSchedulingService
                             : "current School authority",
                     }
                 );
-                await s.CommitAsync(ct);
+                await transaction.CommitAsync(ct);
             }
         }
         return await ResumeAsync(school, operation, ct);
     }
 
     private async Task ValidateChange(
-        ISchoolSession s,
         Guid school,
         SchoolChangeRequest r,
         Guid actor,
@@ -271,7 +234,7 @@ public sealed partial class SchoolSchedulingService
         CancellationToken ct
     )
     {
-        var roles = await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == actor, ct);
+        var roles = await membershipRepository.ListOfUserAsync(actor, ct);
         if (
             r.Kind != "AcceptInvitation"
             && !Operator(actor)
@@ -291,14 +254,7 @@ public sealed partial class SchoolSchedulingService
 
                 if (
                     (
-                        await s.ListAsync<StudentEnrollment>(
-                            x =>
-                                x.SchoolId == school
-                                && x.StudentId == r.StudentId
-                                && x.CategoryCode == r.Category
-                                && x.Status == EnrollmentStatus.Active,
-                            ct
-                        )
+                        await enrollmentRepository.ListActiveOfStudentInCategoryAsync(r.StudentId.Value, r.Category, ct)
                     ).Count > 0
                 )
                 {
@@ -307,24 +263,18 @@ public sealed partial class SchoolSchedulingService
 
                 break;
             case "AcceptInvitation":
-                var i = await s.FindAsync<SchoolInvitation>(
-                    x => x.SchoolId == school && x.InvitationId == r.TargetId && x.TargetUserId == actor,
-                    ct
-                ) ?? throw new NotFoundException(FailureReasons.NotFound);
+                var i = await invitationRepository.FindOfTargetAsync(r.TargetId, actor, ct)
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, i.Revision);
                 SchoolRules.Pending(i, now);
-                var issuer = await s.FindAsync<SchoolOperation>(
-                    x => x.SchoolId == school && x.OperationId == i.IssuedOperationId,
-                    ct
-                ) ?? throw new NotFoundException(FailureReasons.NotFound);
+                var issuer = await operationRepository.FindAsync(i.IssuedOperationId, ct)
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 if (
                     !Operator(issuer.ActorUserId)
                     && !(
-                        await s.ListAsync<SchoolMembership>(
-                            x =>
-                                x.SchoolId == school
-                                && x.UserId == issuer.ActorUserId
-                                && x.Role == SchoolRole.Administrator,
+                        await membershipRepository.ListOfUserInRoleAsync(
+                            issuer.ActorUserId,
+                            SchoolRole.Administrator,
                             ct
                         )
                     ).Any(x => Current(x, now))
@@ -337,10 +287,8 @@ public sealed partial class SchoolSchedulingService
             case "EndEnrollment":
             case "AssignGroup":
             case "RemoveGroup":
-                var e = await s.FindAsync<StudentEnrollment>(
-                    x => x.SchoolId == school && x.EnrollmentId == r.TargetId,
-                    ct
-                ) ?? throw new NotFoundException(FailureReasons.NotFound);
+                var e = await enrollmentRepository.FindAsync(r.TargetId, ct)
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, e.Revision);
                 if (e.Status != EnrollmentStatus.Active)
                 {
@@ -362,17 +310,16 @@ public sealed partial class SchoolSchedulingService
 
                 if (r.Kind == "AssignGroup" || r.Kind == "RemoveGroup")
                 {
-                    var g = await s.FindAsync<TrainingGroup>(
-                        x => x.SchoolId == school && x.GroupId == r.GroupId && x.EndedAt == null,
-                        ct
+                    var g = (
+                        r.GroupId is Guid groupId ? await trainingGroupRepository.FindOpenAsync(groupId, ct) : null
                     ) ?? throw new NotFoundException(FailureReasons.NotFound);
                     if (g.CategoryCode != e.CategoryCode)
                     {
                         throw new ConflictException(FailureReasons.CategoryMismatch);
                     }
 
-                    var assigned = await s.ListAsync<StudentGroupMembership>(
-                        x => x.SchoolId == school && x.EnrollmentId == e.EnrollmentId && x.LeftAt == null,
+                    var assigned = await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(
+                        e.EnrollmentId,
                         ct
                     );
                     if (r.Kind == "AssignGroup" && assigned.Count > 0)
@@ -387,12 +334,8 @@ public sealed partial class SchoolSchedulingService
                 }
                 if (
                     r.Kind == "EndEnrollment"
-                    && (
-                        await s.ListAsync<StudentGroupMembership>(
-                            x => x.SchoolId == school && x.EnrollmentId == e.EnrollmentId && x.LeftAt == null,
-                            ct
-                        )
-                    ).Count > 0
+                    && (await trainingGroupRepository.ListOpenAssociationsOfEnrollmentAsync(e.EnrollmentId, ct)).Count
+                        > 0
                 )
                 {
                     throw new ConflictException(FailureReasons.RemoveGroupFirst);
@@ -401,10 +344,8 @@ public sealed partial class SchoolSchedulingService
                 break;
             case "EndMembership":
             case "GrantPermission":
-                var m = await s.FindAsync<SchoolMembership>(
-                    x => x.SchoolId == school && x.MembershipId == r.TargetId,
-                    ct
-                ) ?? throw new NotFoundException(FailureReasons.NotFound);
+                var m = await membershipRepository.FindAsync(r.TargetId, ct)
+                    ?? throw new NotFoundException(FailureReasons.NotFound);
                 if (!Current(m, now))
                 {
                     throw new ConflictException(FailureReasons.RevisionConflict);
@@ -426,6 +367,16 @@ public sealed partial class SchoolSchedulingService
                 {
                     throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
+                else if (
+                    (await membershipRepository.ListOpenGrantsAsync(m.MembershipId, ct)).Any(x =>
+                        x.Permission.ToString() == r.Permission
+                    )
+                )
+                {
+                    // The database allows one grant of a permission at a time; saying so here keeps the change from
+                    // being recorded and then failing when it is applied.
+                    throw new ConflictException(FailureReasons.RelationshipConflict);
+                }
 
                 break;
             case "RevokePermission":
@@ -434,30 +385,21 @@ public sealed partial class SchoolSchedulingService
                     throw new ForbiddenException(FailureReasons.AccessDenied);
                 }
 
-                if (
-                    await s.FindAsync<MembershipPermissionGrant>(
-                        x => x.SchoolId == school && x.GrantId == r.TargetId && x.EndedAt == null,
-                        ct
-                    )
-                    is null
-                )
+                if (await membershipRepository.FindOpenGrantAsync(r.TargetId, ct) is null)
                 {
                     throw new NotFoundException(FailureReasons.NotFound);
                 }
 
                 break;
             case "AssignTeacher":
-                var group = await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == r.TargetId, ct)
+                var group = await trainingGroupRepository.FindAsync(r.TargetId, ct)
                     ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, group.Revision);
                 if (
-                    r.UserId is null
-                    || !(
-                        await s.ListAsync<SchoolMembership>(
-                            x => x.SchoolId == school && x.UserId == r.UserId && x.Role == SchoolRole.Teacher,
-                            ct
-                        )
-                    ).Any(x => Current(x, now))
+                    r.UserId is not Guid teacherUser
+                    || !(await membershipRepository.ListOfUserInRoleAsync(teacherUser, SchoolRole.Teacher, ct)).Any(x =>
+                        Current(x, now)
+                    )
                 )
                 {
                     throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -465,7 +407,7 @@ public sealed partial class SchoolSchedulingService
 
                 break;
             case "SchoolStatus":
-                var schoolRow = await s.FindAsync<School>(x => x.SchoolId == school, ct)
+                var schoolRow = await schoolRepository.FindAsync(school, ct)
                     ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, schoolRow.Revision);
                 if (r.Status is not ("Active" or "Inactive"))
@@ -475,7 +417,7 @@ public sealed partial class SchoolSchedulingService
 
                 break;
             case "BranchStatus":
-                var branch = await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == r.TargetId, ct)
+                var branch = await schoolRepository.FindBranchAsync(r.TargetId, ct)
                     ?? throw new NotFoundException(FailureReasons.NotFound);
                 SchoolRules.Match(r.ExpectedRevision, branch.Revision);
                 if (r.Status is not ("Active" or "Inactive"))
@@ -497,9 +439,9 @@ public sealed partial class SchoolSchedulingService
         }
 
         SchoolCoordination initial;
-        await using (var s = await store.OpenAsync(school, false, ct))
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct))
         {
-            initial = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
+            initial = await operationRepository.FindCoordinationAsync(operation, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
         }
 
@@ -522,10 +464,8 @@ public sealed partial class SchoolSchedulingService
         if (initial.TransitionJson.Length == 0)
         {
             var transition = await BuildTransition(initial, command, ct);
-            await using var s = await store.OpenAsync(school, true, ct);
-            var row = (
-                await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-            )!;
+            await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
+            var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
             if (row.State != "Pending")
             {
                 return Response(row);
@@ -535,7 +475,7 @@ public sealed partial class SchoolSchedulingService
             {
                 row.TransitionJson = CoordinationWire.Save(transition);
                 row.PayloadHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(row.TransitionJson)));
-                await s.CommitAsync(ct);
+                await transaction.CommitAsync(ct);
             }
             initial = row;
         }
@@ -559,24 +499,14 @@ public sealed partial class SchoolSchedulingService
             }
             catch (ConflictException)
             {
-                await using var rejected = await store.OpenAsync(school, true, ct);
-                var rejectedRow = (
-                    await rejected.FindAsync<SchoolCoordination>(
-                        x => x.SchoolId == school && x.OperationId == operation,
-                        ct
-                    )
-                )!;
+                await using var rejected = await unitOfWork.BeginTransactionAsync(school, true, ct);
+                var rejectedRow = (await operationRepository.FindCoordinationAsync(operation, ct))!;
                 if (rejectedRow.State == "Pending")
                 {
                     rejectedRow.State = "Aborted";
-                    var op = (
-                        await rejected.FindAsync<SchoolOperation>(
-                            x => x.SchoolId == school && x.OperationId == operation,
-                            ct
-                        )
-                    )!;
+                    var op = (await operationRepository.FindAsync(operation, ct))!;
                     op.Status = OperationStatus.Rejected;
-                    op.ResolvedAt = await rejected.NowAsync(ct);
+                    op.ResolvedAt = await unitOfWork.NowAsync(ct);
                     op.OutcomeCode = "SCHEDULING_REJECTED";
                     await rejected.CommitAsync(ct);
                 }
@@ -593,13 +523,11 @@ public sealed partial class SchoolSchedulingService
 
                 completionEvidence = await learning.RequireCurrentCompletionAsync(school, command.TargetId, ct);
             }
-            await using var s = await store.OpenAsync(school, true, ct);
-            var row = (
-                await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-            )!;
+            await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
+            var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
             if (row.State == "Pending")
             {
-                var schoolRow = (await s.FindAsync<School>(x => x.SchoolId == school, ct))!;
+                var schoolRow = (await schoolRepository.FindAsync(school, ct))!;
                 if (schoolRow.Revision != row.BeforeRevision)
                 {
                     throw new ConflictException(FailureReasons.RevisionConflict);
@@ -610,24 +538,20 @@ public sealed partial class SchoolSchedulingService
                     throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
-                await ApplyChange(s, row, command, ct, completionEvidence);
+                await ApplyChange(row, command, ct, completionEvidence);
                 schoolRow.Revision = row.AfterRevision;
                 schoolRow.UpdatedAt = clock.GetUtcNow();
                 row.State = "LocalApplied";
-                await QueueLearningEvents(s, row, command, ct);
-                var op = (
-                    await s.FindAsync<SchoolOperation>(x => x.SchoolId == school && x.OperationId == operation, ct)
-                )!;
+                await QueueLearningEvents(row, command, ct);
+                var op = (await operationRepository.FindAsync(operation, ct))!;
                 op.Status = OperationStatus.ReconciliationPending;
                 op.ResultingSchoolRevision = row.AfterRevision;
-                await s.CommitAsync(ct);
+                await transaction.CommitAsync(ct);
             }
         }
-        await using (var current = await store.OpenAsync(school, false, ct))
+        await using (var current = await unitOfWork.BeginTransactionAsync(school, false, ct))
         {
-            var state = (
-                await current.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-            )!.State;
+            var state = (await operationRepository.FindCoordinationAsync(operation, ct))!.State;
             if (state == "AbortPending")
             {
                 return await FinishAbort(school, operation, ct);
@@ -635,14 +559,7 @@ public sealed partial class SchoolSchedulingService
 
             if (state == "Aborted")
             {
-                return Response(
-                    (
-                        await current.FindAsync<SchoolCoordination>(
-                            x => x.SchoolId == school && x.OperationId == operation,
-                            ct
-                        )
-                    )!
-                );
+                return Response((await operationRepository.FindCoordinationAsync(operation, ct))!);
             }
         }
         var finished = await scheduling.FinishAsync(school, operation, "commit", ct);
@@ -656,21 +573,17 @@ public sealed partial class SchoolSchedulingService
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        await using (var s = await store.OpenAsync(school, true, ct))
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct))
         {
-            var row = (
-                await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
-            )!;
+            var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
             if (row.State == "LocalApplied")
             {
                 row.State = "Committed";
-                var op = (
-                    await s.FindAsync<SchoolOperation>(x => x.SchoolId == school && x.OperationId == operation, ct)
-                )!;
+                var op = (await operationRepository.FindAsync(operation, ct))!;
                 op.Status = OperationStatus.Committed;
-                op.ResolvedAt = await s.NowAsync(ct);
+                op.ResolvedAt = await unitOfWork.NowAsync(ct);
                 op.OutcomeCode = "COMMITTED";
-                await s.CommitAsync(ct);
+                await transaction.CommitAsync(ct);
             }
             return Response(row);
         }
@@ -702,13 +615,10 @@ public sealed partial class SchoolSchedulingService
         if (r.Kind is "AssignGroup" or "RemoveGroup")
         {
             var impacts = await scheduling.ImpactsAsync(row.SchoolId, "Group", target, row.EffectiveFrom, ct);
-            await using var s = await store.OpenAsync(row.SchoolId, false, ct);
-            var group = (await s.FindAsync<TrainingGroup>(x => x.SchoolId == row.SchoolId && x.GroupId == target, ct))!;
-            var members = await s.ListAsync<StudentGroupMembership>(
-                x => x.SchoolId == row.SchoolId && x.GroupId == target,
-                ct
-            );
-            var enrollments = await s.ListAsync<StudentEnrollment>(x => x.SchoolId == row.SchoolId, ct);
+            await using var transaction = await unitOfWork.BeginTransactionAsync(row.SchoolId, false, ct);
+            var group = (await trainingGroupRepository.FindAsync(target, ct))!;
+            var members = await trainingGroupRepository.ListAssociationsOfGroupAsync(target, ct);
+            var enrollments = await enrollmentRepository.ListAsync(ct);
             foreach (var lesson in impacts)
             {
                 var participants = members
@@ -737,25 +647,15 @@ public sealed partial class SchoolSchedulingService
         }
         if (reduces)
         {
-            await using var s = await store.OpenAsync(row.SchoolId, false, ct);
+            await using var transaction = await unitOfWork.BeginTransactionAsync(row.SchoolId, false, ct);
             if (r.Kind == "EndEnrollment")
             {
                 resourceKind = "Student";
-                resourceId = (
-                    await s.FindAsync<StudentEnrollment>(
-                        x => x.SchoolId == row.SchoolId && x.EnrollmentId == r.TargetId,
-                        ct
-                    )
-                )!.StudentId;
+                resourceId = (await enrollmentRepository.FindAsync(r.TargetId, ct))!.StudentId;
             }
             if (r.Kind == "EndMembership")
             {
-                var membership = (
-                    await s.FindAsync<SchoolMembership>(
-                        x => x.SchoolId == row.SchoolId && x.MembershipId == r.TargetId,
-                        ct
-                    )
-                )!;
+                var membership = (await membershipRepository.FindAsync(r.TargetId, ct))!;
                 if (r.TeacherId is Guid teacher)
                 {
                     resourceKind = "Instructor";
@@ -790,7 +690,6 @@ public sealed partial class SchoolSchedulingService
     }
 
     private async Task ApplyChange(
-        ISchoolSession s,
         SchoolCoordination c,
         SchoolChangeRequest r,
         CancellationToken ct,
@@ -802,9 +701,9 @@ public sealed partial class SchoolSchedulingService
         var now = c.EffectiveFrom;
         async Task<SchoolMembership> EnsureMembership(Guid user, SchoolRole role)
         {
-            var existing = (
-                await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == user && x.Role == role, ct)
-            ).FirstOrDefault(x => Current(x, now));
+            var existing = (await membershipRepository.ListOfUserInRoleAsync(user, role, ct)).FirstOrDefault(x =>
+                Current(x, now)
+            );
             if (existing is not null)
             {
                 return existing;
@@ -820,14 +719,14 @@ public sealed partial class SchoolSchedulingService
                 Revision = 1,
                 LastOperationId = operation,
             };
-            s.Add(m);
+            membershipRepository.Add(m);
             return m;
         }
         switch (r.Kind)
         {
             case "CreateEnrollment":
                 await EnsureMembership(r.UserId!.Value, SchoolRole.Student);
-                s.Add(
+                enrollmentRepository.Add(
                     new StudentEnrollment
                     {
                         EnrollmentId = c.ResultId,
@@ -841,7 +740,7 @@ public sealed partial class SchoolSchedulingService
                         LastOperationId = operation,
                     }
                 );
-                s.Add(
+                enrollmentRepository.Add(
                     new EnrollmentStatusHistory
                     {
                         SchoolId = school,
@@ -855,9 +754,7 @@ public sealed partial class SchoolSchedulingService
                 );
                 break;
             case "AcceptInvitation":
-                var invitation = (
-                    await s.FindAsync<SchoolInvitation>(x => x.SchoolId == school && x.InvitationId == r.TargetId, ct)
-                )!;
+                var invitation = (await invitationRepository.FindAsync(r.TargetId, ct))!;
                 var membership = await EnsureMembership(c.ActorUserId, invitation.Role);
                 invitation.Status = InvitationStatus.Accepted;
                 invitation.Revision++;
@@ -866,7 +763,7 @@ public sealed partial class SchoolSchedulingService
                 invitation.ResultMembershipId = membership.MembershipId;
                 if (invitation.Role == SchoolRole.Student)
                 {
-                    s.Add(
+                    enrollmentRepository.Add(
                         new StudentEnrollment
                         {
                             EnrollmentId = c.ResultId,
@@ -881,7 +778,7 @@ public sealed partial class SchoolSchedulingService
                         }
                     );
                     invitation.ResultEnrollmentId = c.ResultId;
-                    s.Add(
+                    enrollmentRepository.Add(
                         new EnrollmentStatusHistory
                         {
                             SchoolId = school,
@@ -896,15 +793,13 @@ public sealed partial class SchoolSchedulingService
                 }
                 break;
             case "EndEnrollment":
-                var e = (
-                    await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == r.TargetId, ct)
-                )!;
+                var e = (await enrollmentRepository.FindAsync(r.TargetId, ct))!;
                 if (r.Status == "Completed" && completionEvidence is null)
                 {
                     throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
-                s.Add(
+                enrollmentRepository.Add(
                     new EnrollmentStatusHistory
                     {
                         SchoolId = school,
@@ -927,18 +822,11 @@ public sealed partial class SchoolSchedulingService
                 e.LastOperationId = operation;
                 break;
             case "EndMembership":
-                var m = (
-                    await s.FindAsync<SchoolMembership>(x => x.SchoolId == school && x.MembershipId == r.TargetId, ct)
-                )!;
+                var m = (await membershipRepository.FindAsync(r.TargetId, ct))!;
                 m.EndedAt = now;
                 m.Revision++;
                 m.LastOperationId = operation;
-                foreach (
-                    var grant in await s.ListAsync<MembershipPermissionGrant>(
-                        x => x.SchoolId == school && x.MembershipId == m.MembershipId && x.EndedAt == null,
-                        ct
-                    )
-                )
+                foreach (var grant in await membershipRepository.ListOpenGrantsAsync(m.MembershipId, ct))
                 {
                     grant.EndedAt = now;
                     grant.EndedOperationId = operation;
@@ -946,8 +834,8 @@ public sealed partial class SchoolSchedulingService
                 if (r.TeacherId is Guid endedTeacher)
                 {
                     foreach (
-                        var assignment in await s.ListAsync<TeacherGroupAssignment>(
-                            x => x.SchoolId == school && x.TeacherId == endedTeacher && x.EndedAt == null,
+                        var assignment in await trainingGroupRepository.ListOpenAssignmentsOfTeacherAsync(
+                            endedTeacher,
                             ct
                         )
                     )
@@ -961,12 +849,8 @@ public sealed partial class SchoolSchedulingService
                 break;
             case "AssignGroup":
             case "RemoveGroup":
-                var enrollment = (
-                    await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == r.TargetId, ct)
-                )!;
-                var group = (
-                    await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == r.GroupId, ct)
-                )!;
+                var enrollment = (await enrollmentRepository.FindAsync(r.TargetId, ct))!;
+                var group = (await trainingGroupRepository.FindAsync(r.GroupId!.Value, ct))!;
                 StudentGroupMembership? addedAssociation = null;
                 if (r.Kind == "AssignGroup")
                 {
@@ -982,17 +866,14 @@ public sealed partial class SchoolSchedulingService
                         Revision = 1,
                         LastOperationId = operation,
                     };
-                    s.Add(addedAssociation);
+                    trainingGroupRepository.Add(addedAssociation);
                 }
                 else
                 {
                     foreach (
-                        var association in await s.ListAsync<StudentGroupMembership>(
-                            x =>
-                                x.SchoolId == school
-                                && x.GroupId == group.GroupId
-                                && x.EnrollmentId == enrollment.EnrollmentId
-                                && x.LeftAt == null,
+                        var association in await trainingGroupRepository.ListOpenAssociationsAsync(
+                            group.GroupId,
+                            enrollment.EnrollmentId,
                             ct
                         )
                     )
@@ -1008,7 +889,7 @@ public sealed partial class SchoolSchedulingService
                 group.LastOperationId = operation;
                 enrollment.Revision++;
                 enrollment.LastOperationId = operation;
-                s.Add(
+                trainingGroupRepository.Add(
                     new GroupRosterRevision
                     {
                         GroupId = group.GroupId,
@@ -1018,11 +899,8 @@ public sealed partial class SchoolSchedulingService
                         OperationId = operation,
                     }
                 );
-                var associations = await s.ListAsync<StudentGroupMembership>(
-                    x => x.SchoolId == school && x.GroupId == group.GroupId,
-                    ct
-                );
-                var all = await s.ListAsync<StudentEnrollment>(x => x.SchoolId == school, ct);
+                var associations = await trainingGroupRepository.ListAssociationsOfGroupAsync(group.GroupId, ct);
+                var all = await enrollmentRepository.ListAsync(ct);
                 var roster = associations
                     .Where(x => x.EnrollmentId != enrollment.EnrollmentId && (x.LeftAt == null || x.LeftAt > now))
                     .Select(x => (Association: x, Enrollment: all.Single(e => e.EnrollmentId == x.EnrollmentId)))
@@ -1034,7 +912,7 @@ public sealed partial class SchoolSchedulingService
 
                 foreach (var pair in roster)
                 {
-                    s.Add(
+                    trainingGroupRepository.Add(
                         new GroupRosterMember
                         {
                             SchoolId = school,
@@ -1056,19 +934,14 @@ public sealed partial class SchoolSchedulingService
 
                 break;
             case "AssignTeacher":
-                var g = (await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == r.TargetId, ct))!;
-                foreach (
-                    var prior in await s.ListAsync<TeacherGroupAssignment>(
-                        x => x.SchoolId == school && x.GroupId == g.GroupId && x.EndedAt == null,
-                        ct
-                    )
-                )
+                var g = (await trainingGroupRepository.FindAsync(r.TargetId, ct))!;
+                foreach (var prior in await trainingGroupRepository.ListOpenAssignmentsOfGroupAsync(g.GroupId, ct))
                 {
                     prior.EndedAt = now;
                     prior.Revision++;
                     prior.LastOperationId = operation;
                 }
-                s.Add(
+                trainingGroupRepository.Add(
                     new TeacherGroupAssignment
                     {
                         AssignmentId = c.ResultId,
@@ -1084,18 +957,16 @@ public sealed partial class SchoolSchedulingService
                 g.LastOperationId = operation;
                 break;
             case "SchoolStatus":
-                (await s.FindAsync<School>(x => x.SchoolId == school, ct))!.Status = Enum.Parse<SchoolStatus>(
-                    r.Status!
-                );
+                (await schoolRepository.FindAsync(school, ct))!.Status = Enum.Parse<SchoolStatus>(r.Status!);
                 break;
             case "BranchStatus":
-                var b = (await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == r.TargetId, ct))!;
+                var b = (await schoolRepository.FindBranchAsync(r.TargetId, ct))!;
                 b.Status = Enum.Parse<SchoolStatus>(r.Status!);
                 b.Revision++;
                 b.LastOperationId = operation;
                 break;
             case "GrantPermission":
-                s.Add(
+                membershipRepository.Add(
                     new MembershipPermissionGrant
                     {
                         GrantId = c.ResultId,
@@ -1108,12 +979,7 @@ public sealed partial class SchoolSchedulingService
                 );
                 break;
             case "RevokePermission":
-                var p = (
-                    await s.FindAsync<MembershipPermissionGrant>(
-                        x => x.SchoolId == school && x.GrantId == r.TargetId,
-                        ct
-                    )
-                )!;
+                var p = (await membershipRepository.FindGrantAsync(r.TargetId, ct))!;
                 p.EndedAt = now;
                 p.EndedOperationId = operation;
                 break;
@@ -1129,12 +995,9 @@ public sealed partial class SchoolSchedulingService
     {
         SchoolMembership member;
         Guid[] candidates;
-        await using (var read = await store.OpenAsync(school, false, ct))
+        await using (var read = await unitOfWork.BeginTransactionAsync(school, false, ct))
         {
-            var roles = await read.ListAsync<SchoolMembership>(
-                x => x.SchoolId == school && x.UserId == actor.UserId,
-                ct
-            );
+            var roles = await membershipRepository.ListOfUserAsync(actor.UserId, ct);
             if (
                 !Operator(actor.UserId)
                 && !roles.Any(x => x.Role == SchoolRole.Administrator && Current(x, clock.GetUtcNow()))
@@ -1143,18 +1006,13 @@ public sealed partial class SchoolSchedulingService
                 throw new NotFoundException(FailureReasons.NotFound);
             }
 
-            member = await read.FindAsync<SchoolMembership>(
-                x => x.SchoolId == school && x.MembershipId == request.TargetId,
-                ct
-            ) ?? throw new NotFoundException(FailureReasons.NotFound);
+            member = await membershipRepository.FindAsync(request.TargetId, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             candidates =
                 member.Role == SchoolRole.Student
-                    ? (await read.ListAsync<StudentEnrollment>(x => x.SchoolId == school, ct))
-                        .Select(x => x.StudentId)
-                        .Distinct()
-                        .ToArray()
+                    ? (await enrollmentRepository.ListAsync(ct)).Select(x => x.StudentId).Distinct().ToArray()
                 : member.Role == SchoolRole.Teacher
-                    ? (await read.ListAsync<TeacherGroupAssignment>(x => x.SchoolId == school, ct))
+                    ? (await trainingGroupRepository.ListTeacherAssignmentsAsync(ct))
                         .Select(x => x.TeacherId)
                         .Distinct()
                         .ToArray()
@@ -1201,8 +1059,8 @@ public sealed partial class SchoolSchedulingService
     )
     {
         SchoolRules.Fresh(actor, clock.GetUtcNow());
-        await using var s = await store.OpenAsync(school, false, ct);
-        var row = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var row = await operationRepository.FindCoordinationAsync(operation, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (row.ActorUserId != actor.UserId && !Operator(actor.UserId))
         {
@@ -1214,8 +1072,8 @@ public sealed partial class SchoolSchedulingService
 
     public async Task<SchedulingDecision> DecisionAsync(Guid school, Guid operation, CancellationToken ct)
     {
-        await using var s = await store.OpenAsync(school, false, ct);
-        var row = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var row = await operationRepository.FindCoordinationAsync(operation, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         return new(
             school,
@@ -1244,9 +1102,9 @@ public sealed partial class SchoolSchedulingService
         }
 
         await activity.RequireActiveAsync(actor.UserId, ct);
-        await using (var s = await store.OpenAsync(school, true, ct))
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct))
         {
-            var row = await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct)
+            var row = await operationRepository.FindCoordinationAsync(operation, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
             if (row.State is "LocalApplied" or "Committed")
             {
@@ -1260,11 +1118,9 @@ public sealed partial class SchoolSchedulingService
 
             if (row.State == "Pending")
             {
-                var op = (
-                    await s.FindAsync<SchoolOperation>(x => x.SchoolId == school && x.OperationId == operation, ct)
-                )!;
+                var op = (await operationRepository.FindAsync(operation, ct))!;
                 var now = clock.GetUtcNow();
-                s.Add(
+                operationRepository.Add(
                     new SchoolOperation
                     {
                         OperationId = Guid.NewGuid(),
@@ -1292,15 +1148,15 @@ public sealed partial class SchoolSchedulingService
                 {
                     row.State = "Aborted";
                     op.Status = OperationStatus.Rejected;
-                    op.ResolvedAt = await s.NowAsync(ct);
+                    op.ResolvedAt = await unitOfWork.NowAsync(ct);
                     op.OutcomeCode = "OPERATOR_ABORTED";
-                    await s.CommitAsync(ct);
+                    await transaction.CommitAsync(ct);
                     return Response(row);
                 }
                 row.State = "AbortPending";
                 op.Status = OperationStatus.ReconciliationPending;
                 op.OutcomeCode = "OPERATOR_ABORT_REQUESTED";
-                await s.CommitAsync(ct);
+                await transaction.CommitAsync(ct);
             }
         }
         return await FinishAbort(school, operation, ct);
@@ -1314,16 +1170,16 @@ public sealed partial class SchoolSchedulingService
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        await using var s = await store.OpenAsync(school, true, ct);
-        var row = (await s.FindAsync<SchoolCoordination>(x => x.SchoolId == school && x.OperationId == operation, ct))!;
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
+        var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
         if (row.State == "AbortPending")
         {
             row.State = "Aborted";
-            var op = (await s.FindAsync<SchoolOperation>(x => x.SchoolId == school && x.OperationId == operation, ct))!;
+            var op = (await operationRepository.FindAsync(operation, ct))!;
             op.Status = OperationStatus.Rejected;
-            op.ResolvedAt = await s.NowAsync(ct);
+            op.ResolvedAt = await unitOfWork.NowAsync(ct);
             op.OutcomeCode = "OPERATOR_ABORTED";
-            await s.CommitAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         return Response(row);
     }

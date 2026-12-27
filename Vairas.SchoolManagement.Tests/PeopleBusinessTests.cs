@@ -54,7 +54,7 @@ public sealed class PeopleBusinessTests : BusinessFixture
     [Test]
     public void Names_are_not_guessed_when_User_Management_is_unavailable()
     {
-        var service = new SchoolService(Store, new UnavailableNames(Activity), Access, Clock);
+        var service = Store.Create<SchoolService>(new UnavailableNames(Activity), Access, Clock);
         Assert.That(
             Business.ThrowsBusinessAsync(async () => await service.PeopleAsync(School, Admin, default)).HttpStatus(),
             Is.EqualTo(503)
@@ -71,7 +71,7 @@ public sealed class PeopleBusinessTests : BusinessFixture
         var listed = await Service.VisibleEnrollmentsAsync(School, Admin, default);
         Assert.That(listed.Single().StudentName, Is.EqualTo("Saule Student"));
 
-        var unavailable = new SchoolService(Store, new UnavailableNames(Activity), Access, Clock);
+        var unavailable = Store.Create<SchoolService>(new UnavailableNames(Activity), Access, Clock);
         Assert.That(
             (await unavailable.VisibleEnrollmentsAsync(School, Admin, default)).Single().StudentName,
             Is.Null,

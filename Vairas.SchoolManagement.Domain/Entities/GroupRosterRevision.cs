@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Domain.Entities;
 
-public sealed class GroupRosterRevision
+public sealed class GroupRosterRevision : ISchoolRow
 {
     public Guid GroupId { get; set; }
     public Guid SchoolId { get; set; }

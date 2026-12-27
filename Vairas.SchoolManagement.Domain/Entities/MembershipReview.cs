@@ -5,7 +5,7 @@ namespace Vairas.SchoolManagement.Domain.Entities;
 /// It never ends the membership or enrollment: ending them is an eligibility change that must go through Scheduling
 /// coordination, so the administrator decides and then records the resolution once.
 /// </summary>
-public sealed class MembershipReview
+public sealed class MembershipReview : ISchoolRow
 {
     public Guid ReviewId { get; set; }
     public Guid SchoolId { get; set; }

@@ -3,7 +3,7 @@ namespace Vairas.SchoolManagement.Tests;
 [TestFixture, Category("Unit")]
 public sealed class DocumentAuthorityTests : BusinessFixture
 {
-    private SchoolDocumentService Documents => new(Store, Activity, Clock);
+    private SchoolDocumentService Documents => Store.Create<SchoolDocumentService>(Activity, Clock);
 
     [Test]
     public async Task Administrator_authority_requires_fresh_activity_and_exact_school()

@@ -1,36 +1,35 @@
 namespace Vairas.SchoolManagement.Business;
 
-public sealed class SchoolLearningService(ISchoolStore store, IUserActivity activity, TimeProvider clock)
-    : ISchoolLearningService
+public sealed class SchoolLearningService(
+    IUnitOfWork unitOfWork,
+    ISchoolRepository schoolRepository,
+    IMembershipRepository membershipRepository,
+    IMembershipReviewRepository membershipReviewRepository,
+    IEnrollmentRepository enrollmentRepository,
+    ITrainingGroupRepository trainingGroupRepository,
+    IOperationRepository operationRepository,
+    IUserActivity activity,
+    TimeProvider clock
+) : ISchoolLearningService
 {
     public async Task<LearningAuthorityResponse> AuthorityAsync(LearningAuthorityRequest request, CancellationToken ct)
     {
         SchoolRules.Id(request.SchoolId);
         var began = clock.GetUtcNow();
-        await using var s = await store.OpenAsync(request.SchoolId, false, ct);
-        var school = await s.FindAsync<School>(
-            x => x.SchoolId == request.SchoolId && x.Status == SchoolStatus.Active,
-            ct
-        ) ?? throw new NotFoundException(FailureReasons.NotFound);
-        var now = await s.NowAsync(ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var school = await schoolRepository.FindActiveAsync(request.SchoolId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        var now = await unitOfWork.NowAsync(ct);
         var roles =
             request.ActorUserId == Guid.Empty
                 ? []
-                : (
-                    await s.ListAsync<SchoolMembership>(
-                        x => x.SchoolId == request.SchoolId && x.UserId == request.ActorUserId,
-                        ct
-                    )
-                )
+                : (await membershipRepository.ListOfUserAsync(request.ActorUserId, ct))
                     .Where(x => SchoolRules.Effective(x, now))
                     .ToArray();
         var admin = roles.Any(x => x.Role == SchoolRole.Administrator);
         var teacher = roles.Any(x => x.Role == SchoolRole.Teacher);
         var ids = roles.Where(x => x.Role == SchoolRole.Teacher).Select(x => x.MembershipId).ToArray();
-        var grants = await s.ListAsync<MembershipPermissionGrant>(
-            x => x.SchoolId == request.SchoolId && ids.Contains(x.MembershipId) && x.Permission == Permission.Assessor,
-            ct
-        );
+        var grants = await membershipRepository.ListGrantsOfPermissionAsync(ids, Permission.Assessor, ct);
         var assessor = teacher && grants.Any(x => x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now));
         StudentEnrollment? enrollment = null;
         StudentGroupMembership? association = null;
@@ -40,16 +39,9 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         FailureReason? conflict = null;
         if (request.EnrollmentId is Guid enrollmentId)
         {
-            enrollment = await s.FindAsync<StudentEnrollment>(
-                x => x.SchoolId == request.SchoolId && x.EnrollmentId == enrollmentId,
-                ct
-            ) ?? throw new NotFoundException(FailureReasons.NotFound);
-            var groups = (
-                await s.ListAsync<StudentGroupMembership>(
-                    x => x.SchoolId == request.SchoolId && x.EnrollmentId == enrollmentId,
-                    ct
-                )
-            )
+            enrollment = await enrollmentRepository.FindAsync(enrollmentId, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
+            var groups = (await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(enrollmentId, ct))
                 .Where(x => x.JoinedAt <= now && (x.LeftAt is null || x.LeftAt > now))
                 .ToArray();
             if (groups.Length > 1)
@@ -64,7 +56,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         var groupId = request.GroupId ?? association?.GroupId;
         if (groupId is Guid g)
         {
-            group = await s.FindAsync<TrainingGroup>(x => x.SchoolId == request.SchoolId && x.GroupId == g, ct)
+            group = await trainingGroupRepository.FindAsync(g, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
             if (enrollment is not null && group.CategoryCode != enrollment.CategoryCode)
             {
@@ -79,10 +71,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             if (binding.Active && binding.UserId == request.ActorUserId)
             {
                 assigned = (
-                    await s.ListAsync<TeacherGroupAssignment>(
-                        x => x.SchoolId == request.SchoolId && x.GroupId == assignedGroup && x.TeacherId == teacherId,
-                        ct
-                    )
+                    await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(assignedGroup, teacherId, ct)
                 ).Any(x => x.AssignedAt <= now && (x.EndedAt is null || x.EndedAt > now));
             }
         }
@@ -127,15 +116,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         if (
             !integration
             && !request.EvidenceRevalidation
-            && (
-                await s.ListAsync<SchoolOperation>(
-                    x =>
-                        x.SchoolId == request.SchoolId
-                        && x.CoordinationRequired
-                        && (x.Status == OperationStatus.Pending || x.Status == OperationStatus.ReconciliationPending),
-                    ct
-                )
-            ).Count > 0
+            && (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0
         )
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
@@ -146,13 +127,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var latest = await s.FindAsync<SchoolCoordination>(
-            x =>
-                x.SchoolId == request.SchoolId
-                && x.AfterRevision == school.Revision
-                && (x.State == "LocalApplied" || x.State == "Committed"),
-            ct
-        );
+        var latest = await operationRepository.FindAppliedCoordinationAsync(school.Revision, ct);
         return new(
             request.SchoolId,
             request.ActorUserId,
@@ -199,12 +174,9 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        await using var s = await store.OpenAsync(request.SchoolId, false, ct);
-        var now = await s.NowAsync(ct);
-        var assignments = await s.ListAsync<TeacherGroupAssignment>(
-            x => x.SchoolId == request.SchoolId && x.GroupId == groupId,
-            ct
-        );
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
+        var assignments = await trainingGroupRepository.ListAssignmentsOfGroupAsync(groupId, ct);
         var teachers = assignments
             .Where(x => x.AssignedAt <= now && (x.EndedAt is null || x.EndedAt > now))
             .Select(x => x.TeacherId)
@@ -218,23 +190,12 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         }
         else
         {
-            var associations = await s.ListAsync<StudentGroupMembership>(
-                x => x.SchoolId == request.SchoolId && x.GroupId == groupId,
-                ct
-            );
+            var associations = await trainingGroupRepository.ListAssociationsOfGroupAsync(groupId, ct);
             var ids = associations
                 .Where(x => x.JoinedAt <= now && (x.LeftAt is null || x.LeftAt > now))
                 .Select(x => x.EnrollmentId)
                 .ToArray();
-            participants = (
-                await s.ListAsync<StudentEnrollment>(
-                    x =>
-                        x.SchoolId == request.SchoolId
-                        && ids.Contains(x.EnrollmentId)
-                        && x.Status == EnrollmentStatus.Active,
-                    ct
-                )
-            )
+            participants = (await enrollmentRepository.ListActiveByIdsAsync(ids, ct))
                 .Select(x => new LearningParticipant(x.EnrollmentId, x.StudentId))
                 .OrderBy(x => x.EnrollmentId)
                 .ToArray();
@@ -249,7 +210,7 @@ public sealed class SchoolLearningService(ISchoolStore store, IUserActivity acti
         }
 
         await IdentityHolds.RequireNoneAsync(
-            s,
+            membershipReviewRepository,
             request.SchoolId,
             participants.Select(x => x.EnrollmentId).ToArray(),
             true,

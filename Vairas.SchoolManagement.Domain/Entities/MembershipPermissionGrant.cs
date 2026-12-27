@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Domain.Entities;
 
-public sealed class MembershipPermissionGrant
+public sealed class MembershipPermissionGrant : ISchoolRow
 {
     public Guid GrantId { get; set; }
     public Guid SchoolId { get; set; }

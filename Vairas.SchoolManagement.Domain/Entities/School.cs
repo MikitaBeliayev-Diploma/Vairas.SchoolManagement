@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Domain.Entities;
 
-public sealed class School
+public sealed class School : ISchoolRow
 {
     public Guid SchoolId { get; set; }
     public string Name { get; set; } = "";

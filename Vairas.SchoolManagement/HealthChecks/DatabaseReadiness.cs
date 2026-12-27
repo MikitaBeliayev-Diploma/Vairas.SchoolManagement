@@ -1,12 +1,11 @@
 namespace Vairas.SchoolManagement.HealthChecks;
 
-public sealed class DatabaseReadiness(IDbContextFactory<SchoolDbContext> factory) : IHealthCheck
+public sealed class DatabaseReadiness(SchoolDbContext db) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
     {
         try
         {
-            await using var db = await factory.CreateDbContextAsync(ct);
             var valid = await db
                 .Database.SqlQueryRaw<bool>(
                     """

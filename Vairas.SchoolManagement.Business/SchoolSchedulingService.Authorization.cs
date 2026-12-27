@@ -1,7 +1,15 @@
 namespace Vairas.SchoolManagement.Business;
 
 public sealed partial class SchoolSchedulingService(
-    ISchoolStore store,
+    IUnitOfWork unitOfWork,
+    ISchoolRepository schoolRepository,
+    IMembershipRepository membershipRepository,
+    IMembershipReviewRepository membershipReviewRepository,
+    IEnrollmentRepository enrollmentRepository,
+    ITrainingGroupRepository trainingGroupRepository,
+    IInvitationRepository invitationRepository,
+    IOperationRepository operationRepository,
+    ILearningOutboxRepository learningOutboxRepository,
     IUserActivity activity,
     SchoolAccessOptions access,
     ISchoolSchedulingClient scheduling,
@@ -17,33 +25,20 @@ public sealed partial class SchoolSchedulingService(
         x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now);
 
     private async Task<(School Row, SchoolMembership[] Roles, bool Admin)> Scope(
-        ISchoolSession s,
         Guid school,
         Guid actor,
         CancellationToken ct
     )
     {
-        var now = await s.NowAsync(ct);
-        var row = await s.FindAsync<School>(x => x.SchoolId == school && x.Status == SchoolStatus.Active, ct)
+        var now = await unitOfWork.NowAsync(ct);
+        var row = await schoolRepository.FindActiveAsync(school, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
-        if (
-            (
-                await s.ListAsync<SchoolOperation>(
-                    x =>
-                        x.SchoolId == school
-                        && x.CoordinationRequired
-                        && (x.Status == OperationStatus.Pending || x.Status == OperationStatus.ReconciliationPending),
-                    ct
-                )
-            ).Count > 0
-        )
+        if ((await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0)
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
         }
 
-        var roles = (await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == actor, ct))
-            .Where(x => Current(x, now))
-            .ToArray();
+        var roles = (await membershipRepository.ListOfUserAsync(actor, ct)).Where(x => Current(x, now)).ToArray();
         if (roles.Length == 0 && !Operator(actor))
         {
             throw new NotFoundException(FailureReasons.NotFound);
@@ -58,14 +53,11 @@ public sealed partial class SchoolSchedulingService(
         SchoolRules.Id(actor);
         var started = clock.GetUtcNow();
         await activity.RequireActiveAsync(actor, ct);
-        await using var s = await store.OpenAsync(school, false, ct);
-        var (row, roles, admin) = await Scope(s, school, actor, ct);
-        var now = await s.NowAsync(ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var (row, roles, admin) = await Scope(school, actor, ct);
+        var now = await unitOfWork.NowAsync(ct);
         var ids = roles.Select(x => x.MembershipId).ToArray();
-        var grants = await s.ListAsync<MembershipPermissionGrant>(
-            x => x.SchoolId == school && ids.Contains(x.MembershipId),
-            ct
-        );
+        var grants = await membershipRepository.ListGrantsAsync(ids, ct);
         return new(
             school,
             row.Revision,
@@ -109,9 +101,9 @@ public sealed partial class SchoolSchedulingService(
         ProfileBinding? student = r.StudentId is Guid studentId
             ? await activity.BindingAsync("Student", studentId, ct)
             : null;
-        await using var s = await store.OpenAsync(r.SchoolId, false, ct);
-        var (school, roles, admin) = await Scope(s, r.SchoolId, value.ActorUserId, ct);
-        var now = await s.NowAsync(ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
+        var (school, roles, admin) = await Scope(r.SchoolId, value.ActorUserId, ct);
+        var now = await unitOfWork.NowAsync(ct);
         // AC-087: a learner profile that is bound to no active account has no established identity. The administrator is told
         // so; anyone else is simply denied.
         if (student is not null && !student.Active)
@@ -121,14 +113,9 @@ public sealed partial class SchoolSchedulingService(
                 : new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        var branch = await s.FindAsync<Branch>(
-            x => x.SchoolId == r.SchoolId && x.BranchId == r.BranchId && x.Status == SchoolStatus.Active,
-            ct
-        ) ?? throw new NotFoundException(FailureReasons.NotFound);
-        var teacherRoles = await s.ListAsync<SchoolMembership>(
-            x => x.SchoolId == r.SchoolId && x.UserId == teacher.UserId && x.Role == SchoolRole.Teacher,
-            ct
-        );
+        var branch = await schoolRepository.FindActiveBranchAsync(r.BranchId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        var teacherRoles = await membershipRepository.ListOfUserInRoleAsync(teacher.UserId, SchoolRole.Teacher, ct);
         if (!teacherRoles.Any(x => Current(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)))
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -138,10 +125,8 @@ public sealed partial class SchoolSchedulingService(
         long? membership = null;
         if (r.EnrollmentId is Guid enrollment)
         {
-            var e = await s.FindAsync<StudentEnrollment>(
-                x => x.SchoolId == r.SchoolId && x.EnrollmentId == enrollment,
-                ct
-            ) ?? throw new NotFoundException(FailureReasons.NotFound);
+            var e = await enrollmentRepository.FindAsync(enrollment, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (
                 student is null
                 || e.StudentId != r.StudentId
@@ -154,12 +139,9 @@ public sealed partial class SchoolSchedulingService(
             }
 
             if (
-                !(
-                    await s.ListAsync<SchoolMembership>(
-                        x => x.SchoolId == r.SchoolId && x.UserId == student.UserId && x.Role == SchoolRole.Student,
-                        ct
-                    )
-                ).Any(x => SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt))
+                !(await membershipRepository.ListOfUserInRoleAsync(student.UserId, SchoolRole.Student, ct)).Any(x =>
+                    SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
+                )
             )
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -176,12 +158,12 @@ public sealed partial class SchoolSchedulingService(
 
             if (value.Allocating)
             {
-                await IdentityHolds.RequireNoneAsync(s, r.SchoolId, [enrollment], admin, ct);
+                await IdentityHolds.RequireNoneAsync(membershipReviewRepository, r.SchoolId, [enrollment], admin, ct);
             }
         }
         else if (r.GroupId is Guid group)
         {
-            var g = await s.FindAsync<TrainingGroup>(x => x.SchoolId == r.SchoolId && x.GroupId == group, ct)
+            var g = await trainingGroupRepository.FindAsync(group, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
             if (
                 g.BranchId != branch.BranchId
@@ -192,8 +174,9 @@ public sealed partial class SchoolSchedulingService(
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            var assignments = await s.ListAsync<TeacherGroupAssignment>(
-                x => x.SchoolId == r.SchoolId && x.GroupId == group && x.TeacherId == r.TeacherId,
+            var assignments = await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(
+                group,
+                r.TeacherId,
                 ct
             );
             if (!assignments.Any(x => SchoolRules.Covers(x.AssignedAt, x.EndedAt, r.StartsAt, r.EndsAt)))
@@ -201,10 +184,7 @@ public sealed partial class SchoolSchedulingService(
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            var roster = await s.ListAsync<GroupRosterMember>(
-                x => x.SchoolId == r.SchoolId && x.GroupId == group && x.MembershipRevision == g.MembershipRevision,
-                ct
-            );
+            var roster = await trainingGroupRepository.ListRosterMembersAsync(group, g.MembershipRevision, ct);
             participants = roster
                 .Where(x =>
                     SchoolRules.Covers(x.JoinedAt, x.LeftAt, r.StartsAt, r.EndsAt)
@@ -231,12 +211,9 @@ public sealed partial class SchoolSchedulingService(
 
                 await activity.RequireActiveAsync(binding.UserId, ct);
                 if (
-                    !(
-                        await s.ListAsync<SchoolMembership>(
-                            x => x.SchoolId == r.SchoolId && x.UserId == binding.UserId && x.Role == SchoolRole.Student,
-                            ct
-                        )
-                    ).Any(x => SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt))
+                    !(await membershipRepository.ListOfUserInRoleAsync(binding.UserId, SchoolRole.Student, ct)).Any(x =>
+                        SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
+                    )
                 )
                 {
                     throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -255,7 +232,7 @@ public sealed partial class SchoolSchedulingService(
             if (value.Allocating)
             {
                 await IdentityHolds.RequireNoneAsync(
-                    s,
+                    membershipReviewRepository,
                     r.SchoolId,
                     participants.Select(x => x.EnrollmentId).ToArray(),
                     admin,
@@ -271,21 +248,16 @@ public sealed partial class SchoolSchedulingService(
         }
 
         var teacherMembershipIds = teacherRoles.Where(x => Current(x, now)).Select(x => x.MembershipId).ToArray();
-        var assessorGrants = await s.ListAsync<MembershipPermissionGrant>(
-            x =>
-                x.SchoolId == r.SchoolId
-                && teacherMembershipIds.Contains(x.MembershipId)
-                && x.Permission == Permission.Assessor,
+        var assessorGrants = await membershipRepository.ListGrantsOfPermissionAsync(
+            teacherMembershipIds,
+            Permission.Assessor,
             ct
         );
         var teacherAssessor = assessorGrants.Any(x =>
             Grant(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
         );
         var own = roles.Select(x => x.MembershipId).ToArray();
-        var grants = await s.ListAsync<MembershipPermissionGrant>(
-            x => x.SchoolId == r.SchoolId && own.Contains(x.MembershipId),
-            ct
-        );
+        var grants = await membershipRepository.ListGrantsAsync(own, ct);
         return new(
             r.SchoolId,
             school.Revision,
@@ -333,18 +305,14 @@ public sealed partial class SchoolSchedulingService(
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        await using var s = await store.OpenAsync(r.SchoolId, false, ct);
-        var known = (await s.ListAsync<StudentEnrollment>(x => x.SchoolId == r.SchoolId, ct))
-            .Select(x => x.EnrollmentId)
-            .ToHashSet();
+        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
+        var known = (await enrollmentRepository.ListAsync(ct)).Select(x => x.EnrollmentId).ToHashSet();
         if (enrollments.Any(x => !known.Contains(x)))
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        var ownGroups = (await s.ListAsync<TrainingGroup>(x => x.SchoolId == r.SchoolId, ct))
-            .Select(x => x.GroupId)
-            .ToHashSet();
+        var ownGroups = (await trainingGroupRepository.ListAsync(ct)).Select(x => x.GroupId).ToHashSet();
         if (groups.Any(x => !ownGroups.Contains(x)))
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
@@ -353,10 +321,7 @@ public sealed partial class SchoolSchedulingService(
         var ineligible = new List<Guid>();
         if (teachers.Length > 0)
         {
-            var memberships = await s.ListAsync<SchoolMembership>(
-                x => x.SchoolId == r.SchoolId && x.Role == SchoolRole.Teacher,
-                ct
-            );
+            var memberships = await membershipRepository.ListInRoleAsync(SchoolRole.Teacher, ct);
             var current = memberships.Where(x => Current(x, clock.GetUtcNow())).Select(x => x.UserId).ToHashSet();
             var ever = memberships.Select(x => x.UserId).ToHashSet();
             foreach (var teacher in teachers.Distinct())
@@ -384,23 +349,16 @@ public sealed partial class SchoolSchedulingService(
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        await using var s = await store.OpenAsync(r.SchoolId, false, ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
         var known = r.ScopeKind switch
         {
             "School" => r.ScopeResourceId is null,
-            "Branch" => await s.FindAsync<Branch>(x => x.SchoolId == r.SchoolId && x.BranchId == r.ScopeResourceId, ct)
-                is not null,
-            "Group" => await s.FindAsync<TrainingGroup>(
-                x => x.SchoolId == r.SchoolId && x.GroupId == r.ScopeResourceId,
-                ct
-            )
-                is not null,
-            "Student" => (
-                await s.ListAsync<StudentEnrollment>(
-                    x => x.SchoolId == r.SchoolId && x.StudentId == r.ScopeResourceId,
-                    ct
-                )
-            ).Count > 0,
+            "Branch" => r.ScopeResourceId is Guid branchId
+                && await schoolRepository.FindBranchAsync(branchId, ct) is not null,
+            "Group" => r.ScopeResourceId is Guid groupId
+                && await trainingGroupRepository.FindAsync(groupId, ct) is not null,
+            "Student" => r.ScopeResourceId is Guid studentId
+                && (await enrollmentRepository.ListOfStudentAsync(studentId, ct)).Count > 0,
             "Instructor" => false, // Resolved below through authoritative global binding and School membership.
             _ => false,
         };
@@ -409,12 +367,9 @@ public sealed partial class SchoolSchedulingService(
             var binding = await activity.BindingAsync("Teacher", teacher, ct);
             known =
                 binding.Active
-                && (
-                    await s.ListAsync<SchoolMembership>(
-                        x => x.SchoolId == r.SchoolId && x.UserId == binding.UserId && x.Role == SchoolRole.Teacher,
-                        ct
-                    )
-                ).Any(x => Current(x, clock.GetUtcNow()));
+                && (await membershipRepository.ListOfUserInRoleAsync(binding.UserId, SchoolRole.Teacher, ct)).Any(x =>
+                    Current(x, clock.GetUtcNow())
+                );
         }
         if (!known)
         {

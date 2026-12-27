@@ -109,7 +109,7 @@ public sealed class InvitationPaginationTests : BusinessFixture
                 .Options
         );
         var after = cursor ? new InvitationCursor(Clock.Now, School, Guid.NewGuid()) : null;
-        var sql = SchoolStore.OwnInvitationPage(db, School, Target, 3, after).ToQueryString();
+        var sql = InvitationRepository.PageOfTarget(db, School, Target, 3, after).ToQueryString();
         Assert.Multiple(() =>
         {
             Assert.That(sql, Does.Contain("WHERE school_id=@").And.Contain("AND target_user_id=@"));

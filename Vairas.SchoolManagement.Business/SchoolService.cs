@@ -1,7 +1,15 @@
 namespace Vairas.SchoolManagement.Business;
 
 public sealed partial class SchoolService(
-    ISchoolStore store,
+    IUnitOfWork unitOfWork,
+    ISchoolRepository schoolRepository,
+    IMembershipRepository membershipRepository,
+    IMembershipReviewRepository membershipReviewRepository,
+    IEnrollmentRepository enrollmentRepository,
+    ITrainingGroupRepository trainingGroupRepository,
+    IInvitationRepository invitationRepository,
+    IOperationRepository operationRepository,
+    IIntegrationInboxRepository integrationInboxRepository,
     IUserActivity activity,
     SchoolAccessOptions access,
     TimeProvider clock,
@@ -11,7 +19,7 @@ public sealed partial class SchoolService(
 {
     private bool Operator(Guid user) => access.PlatformOperatorUserIds.Contains(user);
 
-    private async Task<ISchoolSession> Open(
+    private async Task<IUnitOfWorkTransaction> Open(
         Guid school,
         SchoolActor actor,
         bool admin,
@@ -21,15 +29,12 @@ public sealed partial class SchoolService(
     {
         SchoolRules.Id(school);
         SchoolRules.Fresh(actor, clock.GetUtcNow());
-        var session = await store.OpenAsync(school, write, ct);
+        var transaction = await unitOfWork.BeginTransactionAsync(school, write, ct);
         try
         {
-            var now = await session.NowAsync(ct);
+            var now = await unitOfWork.NowAsync(ct);
             SchoolRules.Fresh(actor, now);
-            var memberships = await session.ListAsync<SchoolMembership>(
-                x => x.SchoolId == school && x.UserId == actor.UserId,
-                ct
-            );
+            var memberships = await membershipRepository.ListOfUserAsync(actor.UserId, ct);
             if (
                 !Operator(actor.UserId)
                 && !memberships.Any(m =>
@@ -40,80 +45,50 @@ public sealed partial class SchoolService(
                 throw new NotFoundException(FailureReasons.NotFound);
             }
 
-            if (write && await HasPendingCoordinationAsync(session, school, ct))
+            if (write && await HasPendingCoordinationAsync(school, ct))
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
 
-            var row = await session.FindAsync<School>(x => x.SchoolId == school, ct)
+            var row = await schoolRepository.FindAsync(school, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
             if (row.Status != SchoolStatus.Active)
             {
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            return session;
+            return transaction;
         }
         catch
         {
-            await session.DisposeAsync();
+            await transaction.DisposeAsync();
             throw;
         }
     }
 
-    private static async Task<bool> HasPendingCoordinationAsync(
-        ISchoolSession session,
-        Guid school,
-        CancellationToken ct
-    ) =>
-        (
-            await session.ListAsync<SchoolOperation>(
-                x =>
-                    x.SchoolId == school
-                    && x.CoordinationRequired
-                    && (x.Status == OperationStatus.Pending || x.Status == OperationStatus.ReconciliationPending),
-                ct
-            )
-        ).Count > 0;
+    private async Task<bool> HasPendingCoordinationAsync(Guid school, CancellationToken ct) =>
+        (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0;
 
-    private async Task<SchoolMembership?> Admin(
-        ISchoolSession s,
-        Guid school,
-        Guid user,
-        DateTimeOffset now,
-        CancellationToken ct
-    ) =>
-        (
-            await s.ListAsync<SchoolMembership>(
-                x => x.SchoolId == school && x.UserId == user && x.Role == SchoolRole.Administrator,
-                ct
-            )
-        ).SingleOrDefault(x => SchoolRules.Effective(x, now));
+    private async Task<SchoolMembership?> Admin(Guid school, Guid user, DateTimeOffset now, CancellationToken ct) =>
+        (await membershipRepository.ListOfUserInRoleAsync(user, SchoolRole.Administrator, ct)).SingleOrDefault(x =>
+            SchoolRules.Effective(x, now)
+        );
 
-    private async Task<bool> CanGroup(
-        ISchoolSession s,
-        Guid school,
-        Guid group,
-        SchoolActor actor,
-        CancellationToken ct
-    )
+    private async Task<bool> CanGroup(Guid school, Guid group, SchoolActor actor, CancellationToken ct)
     {
-        var now = await s.NowAsync(ct);
-        if (Operator(actor.UserId) || await Admin(s, school, actor.UserId, now, ct) is not null)
+        var now = await unitOfWork.NowAsync(ct);
+        if (Operator(actor.UserId) || await Admin(school, actor.UserId, now, ct) is not null)
         {
             return true;
         }
 
-        var roles = await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == actor.UserId, ct);
+        var roles = await membershipRepository.ListOfUserAsync(actor.UserId, ct);
         if (
             actor.TeacherId is Guid teacher
             && roles.Any(m => m.Role == SchoolRole.Teacher && SchoolRules.Effective(m, now))
-            && (
-                await s.ListAsync<TeacherGroupAssignment>(
-                    x => x.SchoolId == school && x.GroupId == group && x.TeacherId == teacher,
-                    ct
-                )
-            ).Any(x => x.AssignedAt <= now && (x.EndedAt == null || x.EndedAt > now))
+            && (await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(group, teacher, ct)).Any(x =>
+                x.AssignedAt <= now && (x.EndedAt == null || x.EndedAt > now)
+            )
         )
         {
             return true;
@@ -127,18 +102,14 @@ public sealed partial class SchoolService(
             return false;
         }
 
-        var enrollments = await s.ListAsync<StudentEnrollment>(x => x.SchoolId == school && x.StudentId == student, ct);
+        var enrollments = await enrollmentRepository.ListOfStudentAsync(student, ct);
         var ids = enrollments.Select(x => x.EnrollmentId).ToArray();
-        return (
-            await s.ListAsync<StudentGroupMembership>(
-                x => x.SchoolId == school && x.GroupId == group && ids.Contains(x.EnrollmentId),
-                ct
-            )
-        ).Any(x => x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now));
+        return (await trainingGroupRepository.ListAssociationsOfGroupAndEnrollmentsAsync(group, ids, ct)).Any(x =>
+            x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now)
+        );
     }
 
     private async Task<SchoolOperation?> Replay(
-        ISchoolSession s,
         Guid school,
         Guid operation,
         string fingerprint,
@@ -147,7 +118,7 @@ public sealed partial class SchoolService(
     )
     {
         SchoolRules.Id(operation);
-        var prior = await s.FindAsync<SchoolOperation>(x => x.SchoolId == school && x.OperationId == operation, ct);
+        var prior = await operationRepository.FindAsync(operation, ct);
         if (prior is not null)
         {
             SchoolRules.Replay(prior, fingerprint, actor.UserId);
@@ -187,18 +158,18 @@ public sealed partial class SchoolService(
             OutcomeCode = "COMMITTED",
         };
 
-    private static async Task Finalize(ISchoolSession s, SchoolActor actor, CancellationToken ct)
+    private async Task Finalize(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct)
     {
-        SchoolRules.Fresh(actor, await s.NowAsync(ct));
-        await s.CommitAsync(ct);
+        SchoolRules.Fresh(actor, await unitOfWork.NowAsync(ct));
+        await transaction.CommitAsync(ct);
     }
 
     private static SchoolResponse SchoolDto(School s) => new(s.SchoolId, s.Name, s.Status, s.Revision);
 
     public async Task<SchoolResponse> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var s = await Open(school, actor, false, false, ct);
-        return SchoolDto((await s.FindAsync<School>(x => x.SchoolId == school, ct))!);
+        await using var transaction = await Open(school, actor, false, false, ct);
+        return SchoolDto((await schoolRepository.FindAsync(school, ct))!);
     }
 
     public async Task<MutationResponse<SchoolResponse>> RenameSchoolAsync(
@@ -218,9 +189,9 @@ public sealed partial class SchoolService(
             new { request.ExpectedRevision, Name = name },
             actor
         );
-        await using var s = await Open(school, actor, true, true, ct);
-        var prior = await Replay(s, school, operation, fingerprint, actor, ct);
-        var row = (await s.FindAsync<School>(x => x.SchoolId == school, ct))!;
+        await using var transaction = await Open(school, actor, true, true, ct);
+        var prior = await Replay(school, operation, fingerprint, actor, ct);
+        var row = (await schoolRepository.FindAsync(school, ct))!;
         if (prior is not null)
         {
             return new(operation, SchoolDto(row), true);
@@ -229,8 +200,8 @@ public sealed partial class SchoolService(
         SchoolRules.Match(request.ExpectedRevision, row.Revision);
         row.Name = name;
         row.Revision++;
-        row.UpdatedAt = await s.NowAsync(ct);
-        s.Add(
+        row.UpdatedAt = await unitOfWork.NowAsync(ct);
+        operationRepository.Add(
             Operation(
                 school,
                 operation,
@@ -244,14 +215,14 @@ public sealed partial class SchoolService(
                 row.Revision
             )
         );
-        await Finalize(s, actor, ct);
+        await Finalize(transaction, actor, ct);
         return new(operation, SchoolDto(row), false);
     }
 
     public async Task<IReadOnlyList<BranchResponse>> BranchesAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var s = await Open(school, actor, false, false, ct);
-        return (await s.ListAsync<Branch>(x => x.SchoolId == school, ct))
+        await using var transaction = await Open(school, actor, false, false, ct);
+        return (await schoolRepository.ListBranchesAsync(ct))
             .Select(SchoolRules.Branch)
             .OrderBy(x => x.BranchId)
             .ToArray();
@@ -260,10 +231,9 @@ public sealed partial class SchoolService(
     public async Task<BranchResponse> BranchAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var s = await Open(school, actor, false, false, ct);
+        await using var transaction = await Open(school, actor, false, false, ct);
         return SchoolRules.Branch(
-            await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == id, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound)
+            await schoolRepository.FindBranchAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound)
         );
     }
 
@@ -300,12 +270,10 @@ public sealed partial class SchoolService(
 
         var command = id.HasValue ? "UpdateBranch" : "CreateBranch";
         var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
-        await using var s = await Open(school, actor, true, true, ct);
-        var prior = await Replay(s, school, operation, fingerprint, actor, ct);
-        var row = await s.FindAsync<Branch>(
-            x => x.SchoolId == school && x.BranchId == (prior != null ? prior.TargetId : id),
-            ct
-        );
+        await using var transaction = await Open(school, actor, true, true, ct);
+        var prior = await Replay(school, operation, fingerprint, actor, ct);
+        var target = prior != null ? prior.TargetId : id;
+        var row = target is Guid branchId ? await schoolRepository.FindBranchAsync(branchId, ct) : null;
         if (prior is not null)
         {
             return new(
@@ -334,7 +302,7 @@ public sealed partial class SchoolService(
                 Status = SchoolStatus.Active,
                 Revision = 1,
             };
-            s.Add(row);
+            schoolRepository.Add(row);
         }
         row.Name = request.Name;
         row.AddressLine = request.AddressLine;
@@ -342,7 +310,7 @@ public sealed partial class SchoolService(
         row.PostalCode = request.PostalCode;
         row.CountryCode = request.CountryCode;
         row.LastOperationId = operation;
-        s.Add(
+        operationRepository.Add(
             Operation(
                 school,
                 operation,
@@ -351,26 +319,26 @@ public sealed partial class SchoolService(
                 row.BranchId,
                 fingerprint,
                 actor,
-                await s.NowAsync(ct),
+                await unitOfWork.NowAsync(ct),
                 expected,
                 row.Revision
             )
         );
-        await Finalize(s, actor, ct);
+        await Finalize(transaction, actor, ct);
         return new(operation, SchoolRules.Branch(row), false);
     }
 
     public async Task<IReadOnlyList<GroupResponse>> GroupsAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var s = await Open(school, actor, false, false, ct);
-        var now = await s.NowAsync(ct);
-        var groups = await s.ListAsync<TrainingGroup>(x => x.SchoolId == school, ct);
-        if (Operator(actor.UserId) || await Admin(s, school, actor.UserId, now, ct) is not null)
+        await using var transaction = await Open(school, actor, false, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
+        var groups = await trainingGroupRepository.ListAsync(ct);
+        if (Operator(actor.UserId) || await Admin(school, actor.UserId, now, ct) is not null)
         {
             return groups.Select(SchoolRules.Group).OrderBy(x => x.GroupId).ToArray();
         }
 
-        var roles = await s.ListAsync<SchoolMembership>(x => x.SchoolId == school && x.UserId == actor.UserId, ct);
+        var roles = await membershipRepository.ListOfUserAsync(actor.UserId, ct);
         var visible = new HashSet<Guid>();
         if (
             actor.TeacherId is Guid teacher
@@ -378,7 +346,7 @@ public sealed partial class SchoolService(
         )
         {
             visible.UnionWith(
-                (await s.ListAsync<TeacherGroupAssignment>(x => x.SchoolId == school && x.TeacherId == teacher, ct))
+                (await trainingGroupRepository.ListAssignmentsOfTeacherAsync(teacher, ct))
                     .Where(x => x.AssignedAt <= now && (x.EndedAt == null || x.EndedAt > now))
                     .Select(x => x.GroupId)
             );
@@ -389,18 +357,11 @@ public sealed partial class SchoolService(
             && roles.Any(x => x.Role == SchoolRole.Student && SchoolRules.Effective(x, now))
         )
         {
-            var enrollments = (
-                await s.ListAsync<StudentEnrollment>(x => x.SchoolId == school && x.StudentId == student, ct)
-            )
+            var enrollments = (await enrollmentRepository.ListOfStudentAsync(student, ct))
                 .Select(x => x.EnrollmentId)
                 .ToArray();
             visible.UnionWith(
-                (
-                    await s.ListAsync<StudentGroupMembership>(
-                        x => x.SchoolId == school && enrollments.Contains(x.EnrollmentId),
-                        ct
-                    )
-                )
+                (await trainingGroupRepository.ListAssociationsOfEnrollmentsAsync(enrollments, ct))
                     .Where(x => x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now))
                     .Select(x => x.GroupId)
             );
@@ -415,15 +376,14 @@ public sealed partial class SchoolService(
     public async Task<GroupResponse> GroupAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var s = await Open(school, actor, false, false, ct);
-        if (!await CanGroup(s, school, id, actor, ct))
+        await using var transaction = await Open(school, actor, false, false, ct);
+        if (!await CanGroup(school, id, actor, ct))
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
         return SchoolRules.Group(
-            await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == id, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound)
+            await trainingGroupRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound)
         );
     }
 
@@ -455,12 +415,10 @@ public sealed partial class SchoolService(
         );
         var command = id.HasValue ? "RenameGroup" : "CreateGroup";
         var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
-        await using var s = await Open(school, actor, true, true, ct);
-        var prior = await Replay(s, school, operation, fingerprint, actor, ct);
-        var row = await s.FindAsync<TrainingGroup>(
-            x => x.SchoolId == school && x.GroupId == (prior != null ? prior.TargetId : id),
-            ct
-        );
+        await using var transaction = await Open(school, actor, true, true, ct);
+        var prior = await Replay(school, operation, fingerprint, actor, ct);
+        var target = prior != null ? prior.TargetId : id;
+        var row = target is Guid groupId ? await trainingGroupRepository.FindAsync(groupId, ct) : null;
         if (prior is not null)
         {
             return new(operation, SchoolRules.Group(row ?? throw new NotFoundException(FailureReasons.NotFound)), true);
@@ -483,14 +441,7 @@ public sealed partial class SchoolService(
         }
         else
         {
-            if (
-                request.BranchId is Guid branch
-                && await s.FindAsync<Branch>(
-                    x => x.SchoolId == school && x.BranchId == branch && x.Status == SchoolStatus.Active,
-                    ct
-                )
-                    is null
-            )
+            if (request.BranchId is Guid branch && await schoolRepository.FindActiveBranchAsync(branch, ct) is null)
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
@@ -501,12 +452,12 @@ public sealed partial class SchoolService(
                 SchoolId = school,
                 BranchId = request.BranchId,
                 CategoryCode = request.CategoryCode,
-                StartedAt = await s.NowAsync(ct),
+                StartedAt = await unitOfWork.NowAsync(ct),
                 Revision = 1,
                 MembershipRevision = 1,
             };
-            s.Add(row);
-            s.Add(
+            trainingGroupRepository.Add(row);
+            trainingGroupRepository.Add(
                 new GroupRosterRevision
                 {
                     GroupId = row.GroupId,
@@ -519,7 +470,7 @@ public sealed partial class SchoolService(
         }
         row.Name = request.Name;
         row.LastOperationId = operation;
-        s.Add(
+        operationRepository.Add(
             Operation(
                 school,
                 operation,
@@ -528,12 +479,12 @@ public sealed partial class SchoolService(
                 row.GroupId,
                 fingerprint,
                 actor,
-                await s.NowAsync(ct),
+                await unitOfWork.NowAsync(ct),
                 expected,
                 row.Revision
             )
         );
-        await Finalize(s, actor, ct);
+        await Finalize(transaction, actor, ct);
         return new(operation, SchoolRules.Group(row), false);
     }
 
@@ -543,8 +494,8 @@ public sealed partial class SchoolService(
         CancellationToken ct
     )
     {
-        await using var s = await Open(school, actor, true, false, ct);
-        return (await s.ListAsync<SchoolMembership>(x => x.SchoolId == school, ct))
+        await using var transaction = await Open(school, actor, true, false, ct);
+        return (await membershipRepository.ListAsync(ct))
             .Select(x => new MembershipResponse(x.MembershipId, x.UserId, x.Role, x.StartedAt, x.EndedAt, x.Revision))
             .ToArray();
     }
@@ -559,15 +510,15 @@ public sealed partial class SchoolService(
     {
         IReadOnlyList<SchoolMembership> memberships;
         DateTimeOffset now;
-        await using (var s = await Open(school, actor, true, false, ct))
+        await using (var transaction = await Open(school, actor, true, false, ct))
         {
-            now = await s.NowAsync(ct);
-            if (await Admin(s, school, actor.UserId, now, ct) is null)
+            now = await unitOfWork.NowAsync(ct);
+            if (await Admin(school, actor.UserId, now, ct) is null)
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
 
-            memberships = await s.ListAsync<SchoolMembership>(x => x.SchoolId == school, ct);
+            memberships = await membershipRepository.ListAsync(ct);
         }
         var users = memberships.Select(x => x.UserId).Distinct().ToArray();
         if (users.Length == 0)
@@ -599,13 +550,26 @@ public sealed partial class SchoolService(
     public async Task<EnrollmentResponse> EnrollmentAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var s = await Open(school, actor, false, false, ct);
-        var row = await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == id, ct)
-            ?? throw new NotFoundException(FailureReasons.NotFound);
+        await using var transaction = await Open(school, actor, false, false, ct);
+        return await VisibleEnrollmentAsync(school, id, actor, ct);
+    }
+
+    /// <summary>
+    /// The enrollment as the actor may see it: the learner themselves, an administrator, or a teacher of a group the
+    /// enrollment is in now. It runs inside the open transaction of the school.
+    /// </summary>
+    private async Task<EnrollmentResponse> VisibleEnrollmentAsync(
+        Guid school,
+        Guid id,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        var row = await enrollmentRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             !Operator(actor.UserId)
             && actor.StudentId != row.StudentId
-            && await Admin(s, school, actor.UserId, await s.NowAsync(ct), ct) is null
+            && await Admin(school, actor.UserId, await unitOfWork.NowAsync(ct), ct) is null
         )
         {
             if (actor.TeacherId is not Guid teacher)
@@ -613,25 +577,17 @@ public sealed partial class SchoolService(
                 throw new NotFoundException(FailureReasons.NotFound);
             }
 
-            var now = await s.NowAsync(ct);
-            var memberships = await s.ListAsync<SchoolMembership>(
-                x => x.SchoolId == school && x.UserId == actor.UserId && x.Role == SchoolRole.Teacher,
-                ct
-            );
-            var groups = (
-                await s.ListAsync<StudentGroupMembership>(x => x.SchoolId == school && x.EnrollmentId == id, ct)
-            )
+            var now = await unitOfWork.NowAsync(ct);
+            var memberships = await membershipRepository.ListOfUserInRoleAsync(actor.UserId, SchoolRole.Teacher, ct);
+            var groups = (await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(id, ct))
                 .Where(x => x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now))
                 .Select(x => x.GroupId)
                 .ToArray();
             if (
                 !memberships.Any(x => SchoolRules.Effective(x, now))
-                || !(
-                    await s.ListAsync<TeacherGroupAssignment>(
-                        x => x.SchoolId == school && x.TeacherId == teacher && groups.Contains(x.GroupId),
-                        ct
-                    )
-                ).Any(x => x.AssignedAt <= now && (x.EndedAt == null || x.EndedAt > now))
+                || !(await trainingGroupRepository.ListAssignmentsOfTeacherInGroupsAsync(teacher, groups, ct)).Any(x =>
+                    x.AssignedAt <= now && (x.EndedAt == null || x.EndedAt > now)
+                )
             )
             {
                 throw new NotFoundException(FailureReasons.NotFound);
@@ -649,13 +605,11 @@ public sealed partial class SchoolService(
         }
 
         var result = new List<EnrollmentResponse>();
-        foreach (var school in await store.DiscoverAsync(actor.UserId, student, ct))
+        foreach (var school in await schoolRepository.ListIdsOfUserAsync(actor.UserId, student, ct))
         {
-            await using var s = await store.OpenAsync(school, false, ct);
+            await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
             result.AddRange(
-                (await s.ListAsync<StudentEnrollment>(x => x.SchoolId == school && x.StudentId == student, ct)).Select(
-                    SchoolRules.Enrollment
-                )
+                (await enrollmentRepository.ListOfStudentAsync(student, ct)).Select(SchoolRules.Enrollment)
             );
         }
         SchoolRules.Fresh(actor, clock.GetUtcNow());
@@ -664,23 +618,14 @@ public sealed partial class SchoolService(
 
     public async Task<PlanningInputsResponse> PlanningAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var s = await Open(school, actor, true, false, ct);
-        var now = await s.NowAsync(ct);
+        await using var transaction = await Open(school, actor, true, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
         // AC-007: only what School itself knows is reported here. What Scheduling and Learning Tracking say about one draft
         // is kept with that draft (its missing items); this read never claims a gap it has not established.
         var missing = new List<string>();
-        var groups = await s.ListAsync<TrainingGroup>(
-            x => x.SchoolId == school && x.StartedAt <= now && (x.EndedAt == null || x.EndedAt > now),
-            ct
-        );
-        var enrollments = await s.ListAsync<StudentEnrollment>(
-            x => x.SchoolId == school && x.Status == EnrollmentStatus.Active,
-            ct
-        );
-        var memberships = await s.ListAsync<StudentGroupMembership>(
-            x => x.SchoolId == school && x.JoinedAt <= now && (x.LeftAt == null || x.LeftAt > now),
-            ct
-        );
+        var groups = await trainingGroupRepository.ListCurrentAsync(now, ct);
+        var enrollments = await enrollmentRepository.ListActiveAsync(ct);
+        var memberships = await trainingGroupRepository.ListCurrentAssociationsAsync(now, ct);
         if (groups.Count == 0)
         {
             missing.Add("TrainingGroups");
@@ -753,15 +698,13 @@ public sealed partial class SchoolService(
             SchoolRules.Revision(revision);
         }
 
-        await using var s = await Open(school, actor, true, false, ct);
+        await using var transaction = await Open(school, actor, true, false, ct);
         var exists = target switch
         {
-            "Enrollment" => await s.FindAsync<StudentEnrollment>(x => x.SchoolId == school && x.EnrollmentId == id, ct)
-                is not null,
-            "Group" => await s.FindAsync<TrainingGroup>(x => x.SchoolId == school && x.GroupId == id, ct) is not null,
-            "Membership" => await s.FindAsync<SchoolMembership>(x => x.SchoolId == school && x.MembershipId == id, ct)
-                is not null,
-            "Branch" => await s.FindAsync<Branch>(x => x.SchoolId == school && x.BranchId == id, ct) is not null,
+            "Enrollment" => await enrollmentRepository.FindAsync(id, ct) is not null,
+            "Group" => await trainingGroupRepository.FindAsync(id, ct) is not null,
+            "Membership" => await membershipRepository.FindAsync(id, ct) is not null,
+            "Branch" => await schoolRepository.FindBranchAsync(id, ct) is not null,
             "School" or "NewEnrollment" => true,
             _ => false,
         };

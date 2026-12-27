@@ -8,7 +8,7 @@ internal static class IdentityHolds
 {
     /// <param name="administrator">Only an administrator is told that an identity is unresolved; anyone else is simply denied.</param>
     public static async Task RequireNoneAsync(
-        ISchoolSession s,
+        IMembershipReviewRepository membershipReviewRepository,
         Guid school,
         Guid[] enrollments,
         bool administrator,
@@ -20,14 +20,7 @@ internal static class IdentityHolds
             return;
         }
 
-        var open = await s.ListAsync<MembershipReview>(
-            x =>
-                x.SchoolId == school
-                && x.TargetKind == "Enrollment"
-                && enrollments.Contains(x.TargetId)
-                && x.ResolvedAt == null,
-            ct
-        );
+        var open = await membershipReviewRepository.ListOpenOfEnrollmentsAsync(enrollments, ct);
         if (open.Any(x => SchoolService.IdentityHoldReasons.Contains(x.ReasonCode)))
         {
             throw administrator

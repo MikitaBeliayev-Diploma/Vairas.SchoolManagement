@@ -1,7 +1,14 @@
 namespace Vairas.SchoolManagement.Business;
 
-public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity activity, TimeProvider clock)
-    : ISchoolDocumentService
+public sealed class SchoolDocumentService(
+    IUnitOfWork unitOfWork,
+    ISchoolRepository schoolRepository,
+    IMembershipRepository membershipRepository,
+    IEnrollmentRepository enrollmentRepository,
+    ITrainingGroupRepository trainingGroupRepository,
+    IUserActivity activity,
+    TimeProvider clock
+) : ISchoolDocumentService
 {
     public async Task<DocumentAuthorityResponse> AuthorityAsync(DocumentAuthorityRequest request, CancellationToken ct)
     {
@@ -9,18 +16,11 @@ public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity acti
         SchoolRules.Id(request.ActorUserId);
         var began = clock.GetUtcNow();
         await activity.RequireActiveAsync(request.ActorUserId, ct);
-        await using var s = await store.OpenAsync(request.SchoolId, false, ct);
-        var now = await s.NowAsync(ct);
-        var school = await s.FindAsync<School>(
-            x => x.SchoolId == request.SchoolId && x.Status == SchoolStatus.Active,
-            ct
-        ) ?? throw new NotFoundException(FailureReasons.NotFound);
-        var roles = (
-            await s.ListAsync<SchoolMembership>(
-                x => x.SchoolId == request.SchoolId && x.UserId == request.ActorUserId,
-                ct
-            )
-        )
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var now = await unitOfWork.NowAsync(ct);
+        var school = await schoolRepository.FindActiveAsync(request.SchoolId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        var roles = (await membershipRepository.ListOfUserAsync(request.ActorUserId, ct))
             .Where(x => SchoolRules.Effective(x, now))
             .ToArray();
         var admin = roles.Any(x => x.Role == SchoolRole.Administrator);
@@ -29,10 +29,8 @@ public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity acti
         StudentEnrollment? enrollment = null;
         if (request.EnrollmentId is Guid id)
         {
-            enrollment = await s.FindAsync<StudentEnrollment>(
-                x => x.SchoolId == request.SchoolId && x.EnrollmentId == id,
-                ct
-            ) ?? throw new NotFoundException(FailureReasons.NotFound);
+            enrollment = await enrollmentRepository.FindAsync(id, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
             if (!admin && roles.Any(x => x.Role == SchoolRole.Student))
             {
                 var binding = await activity.BindingAsync("Student", enrollment.StudentId, ct);
@@ -43,20 +41,12 @@ public sealed class SchoolDocumentService(ISchoolStore store, IUserActivity acti
                 var binding = await activity.BindingAsync("Teacher", teacher, ct);
                 if (binding.Active && binding.UserId == request.ActorUserId)
                 {
-                    var groups = (
-                        await s.ListAsync<StudentGroupMembership>(
-                            x => x.EnrollmentId == id && x.SchoolId == request.SchoolId,
-                            ct
-                        )
-                    )
+                    var groups = (await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(id, ct))
                         .Where(x => x.JoinedAt <= now && (x.LeftAt is null || x.LeftAt > now))
                         .Select(x => x.GroupId)
                         .ToArray();
                     assigned = (
-                        await s.ListAsync<TeacherGroupAssignment>(
-                            x => x.SchoolId == request.SchoolId && x.TeacherId == teacher && groups.Contains(x.GroupId),
-                            ct
-                        )
+                        await trainingGroupRepository.ListAssignmentsOfTeacherInGroupsAsync(teacher, groups, ct)
                     ).Any(x => x.AssignedAt <= now && (x.EndedAt is null || x.EndedAt > now));
                 }
             }

@@ -1,6 +1,6 @@
 namespace Vairas.SchoolManagement.Domain.Entities;
 
-public sealed class SchoolLearningOutbox
+public sealed class SchoolLearningOutbox : ISchoolRow
 {
     public Guid Id { get; set; }
     public Guid SchoolId { get; set; }
