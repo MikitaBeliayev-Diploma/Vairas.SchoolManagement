@@ -9,7 +9,7 @@ public sealed class PlanningInputsService(
 {
     public async Task<PlanningInputsResponse> PlanningAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var transaction = await admission.Open(school, actor, true, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         var now = await unitOfWork.NowAsync(ct);
         // AC-007: only what School itself knows is reported here. What Scheduling and Learning Tracking say about one draft
         // is kept with that draft (its missing items); this read never claims a gap it has not established.

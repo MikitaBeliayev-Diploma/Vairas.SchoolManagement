@@ -7,11 +7,7 @@ public sealed class LearningEventWriter(
     TimeProvider clock
 ) : ILearningEventWriter
 {
-    public async Task QueueLearningEvents(
-        SchoolCoordination coordination,
-        SchoolChangeRequest request,
-        CancellationToken ct
-    )
+    public async Task QueueAsync(SchoolCoordination coordination, SchoolChangeRequest request, CancellationToken ct)
     {
         var school = coordination.SchoolId;
         var now = clock.GetUtcNow();

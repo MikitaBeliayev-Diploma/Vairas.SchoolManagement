@@ -9,7 +9,6 @@ internal static class IdentityHolds
     /// <param name="administrator">Only an administrator is told that an identity is unresolved; anyone else is simply denied.</param>
     public static async Task RequireNoneAsync(
         IMembershipReviewRepository membershipReviewRepository,
-        Guid school,
         Guid[] enrollments,
         bool administrator,
         CancellationToken ct

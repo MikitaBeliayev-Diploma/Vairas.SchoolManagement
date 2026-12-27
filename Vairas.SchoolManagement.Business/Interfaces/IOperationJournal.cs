@@ -3,15 +3,9 @@ namespace Vairas.SchoolManagement.Business.Interfaces;
 /// <summary>The journal of commands: one row per Idempotency-Key, replayed when the same command comes again.</summary>
 public interface IOperationJournal
 {
-    Task<SchoolOperation?> Replay(
-        Guid school,
-        Guid operation,
-        string fingerprint,
-        SchoolActor actor,
-        CancellationToken ct
-    );
+    Task<SchoolOperation?> FindReplayAsync(Guid operation, string fingerprint, SchoolActor actor, CancellationToken ct);
 
-    SchoolOperation Operation(
+    SchoolOperation Record(
         Guid school,
         Guid operation,
         string command,
@@ -24,5 +18,5 @@ public interface IOperationJournal
         long result
     );
 
-    Task Finalize(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct);
+    Task CommitAsync(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct);
 }

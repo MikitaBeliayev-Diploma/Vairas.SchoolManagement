@@ -44,7 +44,7 @@ public sealed class SchedulingEligibilityService(
                 throw new ForbiddenException(FailureReasons.AccessDenied);
             }
 
-            if (await admission.HasPendingCoordinationAsync(school, ct))
+            if (await admission.HasPendingCoordinationAsync(ct))
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
@@ -105,7 +105,7 @@ public sealed class SchedulingEligibilityService(
             roles = (await membershipRepository.ListOfUserAsync(actor, ct))
                 .Where(x => SchoolRules.Effective(x, now))
                 .ToArray();
-            if (roles.Length == 0 || await admission.HasPendingCoordinationAsync(school, ct))
+            if (roles.Length == 0 || await admission.HasPendingCoordinationAsync(ct))
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
@@ -144,7 +144,7 @@ public sealed class SchedulingEligibilityService(
         if (
             current.Revision != row.Revision
             || await schoolRepository.FindActiveAsync(school, ct) is null
-            || await admission.HasPendingCoordinationAsync(school, ct)
+            || await admission.HasPendingCoordinationAsync(ct)
         )
         {
             throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);

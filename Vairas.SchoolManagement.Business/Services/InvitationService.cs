@@ -11,7 +11,7 @@ public sealed class InvitationService(
     TimeProvider clock
 ) : IInvitationService
 {
-    private async Task<InvitationResponse> InvitationDto(SchoolInvitation i, CancellationToken ct)
+    private async Task<InvitationResponse> ToResponseAsync(SchoolInvitation i, CancellationToken ct)
     {
         OperationStatus? status = null;
         if (i.AcceptedOperationId is Guid operation)
@@ -22,15 +22,9 @@ public sealed class InvitationService(
         return SchoolRules.Invitation(i, status, await unitOfWork.NowAsync(ct));
     }
 
-    private async Task<bool> CanIssue(
-        Guid school,
-        SchoolRole role,
-        Guid actor,
-        DateTimeOffset now,
-        CancellationToken ct
-    ) =>
+    private async Task<bool> CanIssueAsync(SchoolRole role, Guid actor, DateTimeOffset now, CancellationToken ct) =>
         access.IsPlatformOperator(actor)
-        || role != SchoolRole.Administrator && await admission.Admin(school, actor, now, ct) is not null;
+        || role != SchoolRole.Administrator && await admission.FindAdministratorAsync(actor, now, ct) is not null;
 
     public async Task<MutationResponse<InvitationResponse>> IssueAsync(
         Guid school,
@@ -44,19 +38,19 @@ public sealed class InvitationService(
         SchoolRules.Issue(request);
         request = request with { CategoryCode = SchoolRules.Optional(request.CategoryCode, 20) };
         var fingerprint = SchoolRules.Fingerprint("IssueInvitation", null, request, actor);
-        await using var transaction = await admission.Open(school, actor, false, true, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: true, ct);
         var now = await unitOfWork.NowAsync(ct);
-        if (!await CanIssue(school, request.Role, actor.UserId, now, ct))
+        if (!await CanIssueAsync(request.Role, actor.UserId, now, ct))
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        var prior = await journal.Replay(school, operation, fingerprint, actor, ct);
+        var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         if (prior is not null)
         {
             return new(
                 operation,
-                await InvitationDto(
+                await ToResponseAsync(
                     await invitationRepository.FindAsync(prior.TargetId, ct)
                         ?? throw new NotFoundException(FailureReasons.NotFound),
                     ct
@@ -67,7 +61,7 @@ public sealed class InvitationService(
 
         var admin = access.IsPlatformOperator(actor.UserId)
             ? null
-            : await admission.Admin(school, actor.UserId, now, ct);
+            : await admission.FindAdministratorAsync(actor.UserId, now, ct);
         var invitation = new SchoolInvitation
         {
             InvitationId = Guid.NewGuid(),
@@ -82,40 +76,38 @@ public sealed class InvitationService(
             ExpiresAt = now.AddHours(24),
             IssuedOperationId = operation,
         };
-        operationRepository.Add(
-            journal.Operation(
-                school,
-                operation,
-                "IssueInvitation",
-                "SchoolInvitation",
-                invitation.InvitationId,
-                fingerprint,
-                actor,
-                now,
-                null,
-                1
-            )
+        journal.Record(
+            school,
+            operation,
+            "IssueInvitation",
+            "SchoolInvitation",
+            invitation.InvitationId,
+            fingerprint,
+            actor,
+            now,
+            null,
+            1
         );
         invitationRepository.Add(invitation);
         var response = SchoolRules.Invitation(invitation, null, now);
-        await journal.Finalize(transaction, actor, ct);
+        await journal.CommitAsync(transaction, actor, ct);
         return new(operation, response, false);
     }
 
     public async Task<InvitationResponse> InvitationAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var transaction = await admission.InvitationScope(school, actor, false, ct);
+        await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: false, ct);
         var i = await invitationRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             i.TargetUserId != actor.UserId
-            && !await CanIssue(school, i.Role, actor.UserId, await unitOfWork.NowAsync(ct), ct)
+            && !await CanIssueAsync(i.Role, actor.UserId, await unitOfWork.NowAsync(ct), ct)
         )
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
-        return await InvitationDto(i, ct);
+        return await ToResponseAsync(i, ct);
     }
 
     public async Task<InvitationListResponse> SchoolInvitationsAsync(
@@ -131,7 +123,7 @@ public sealed class InvitationService(
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        await using var transaction = await admission.Open(school, actor, true, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         InvitationCursor? after = null;
         if (cursor is not null)
         {
@@ -160,7 +152,7 @@ public sealed class InvitationService(
         var items = new List<InvitationResponse>();
         foreach (var row in rows.Take(limit))
         {
-            items.Add(await InvitationDto(row, ct));
+            items.Add(await ToResponseAsync(row, ct));
         }
 
         var last = items.LastOrDefault();
@@ -219,7 +211,7 @@ public sealed class InvitationService(
             : await schoolRepository.ListIdsOfUserAsync(actor.UserId, actor.StudentId, ct);
         foreach (var sid in schools)
         {
-            await using var transaction = await admission.InvitationScope(sid, actor, false, ct);
+            await using var transaction = await admission.OpenForInvitationAsync(sid, actor, write: false, ct);
             // Each scoped query returns at most one page plus a sentinel. No school can
             // contribute a later row to the global page before its own first limit+1 rows.
             var invitations = await invitationRepository.ListPageOfTargetAsync(actor.UserId, limit + 1, after, ct);
@@ -281,17 +273,17 @@ public sealed class InvitationService(
         SchoolRules.Revision(request.ExpectedRevision);
         request = request with { Reason = SchoolRules.Text(request.Reason, 500) };
         var fingerprint = SchoolRules.Fingerprint("RevokeInvitation", id, request, actor);
-        await using var transaction = await admission.InvitationScope(school, actor, true, ct);
+        await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: true, ct);
         var i = await invitationRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
-        if (!await CanIssue(school, i.Role, actor.UserId, await unitOfWork.NowAsync(ct), ct))
+        if (!await CanIssueAsync(i.Role, actor.UserId, await unitOfWork.NowAsync(ct), ct))
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
-        var prior = await journal.Replay(school, operation, fingerprint, actor, ct);
+        var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         if (prior is not null)
         {
-            return new(operation, await InvitationDto(i, ct), true);
+            return new(operation, await ToResponseAsync(i, ct), true);
         }
 
         SchoolRules.Match(request.ExpectedRevision, i.Revision);
@@ -305,7 +297,7 @@ public sealed class InvitationService(
         i.Revision++;
         i.RevokedAt = now;
         i.RevokedOperationId = operation;
-        var op = journal.Operation(
+        var op = journal.Record(
             school,
             operation,
             "RevokeInvitation",
@@ -318,9 +310,8 @@ public sealed class InvitationService(
             i.Revision
         );
         op.Reason = request.Reason;
-        operationRepository.Add(op);
         var response = SchoolRules.Invitation(i, null, now);
-        await journal.Finalize(transaction, actor, ct);
+        await journal.CommitAsync(transaction, actor, ct);
         return new(operation, response, false);
     }
 }

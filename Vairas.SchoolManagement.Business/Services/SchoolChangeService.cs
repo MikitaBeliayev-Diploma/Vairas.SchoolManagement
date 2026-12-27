@@ -119,7 +119,7 @@ public sealed class SchoolChangeService(
 
         if (request.Kind == "EndMembership")
         {
-            request = await transitions.MembershipResource(school, request, actor, ct);
+            request = await transitions.ResolveMembershipResourceAsync(school, request, actor, ct);
         }
 
         if (request.Kind == "AssignGroup")
@@ -189,7 +189,7 @@ public sealed class SchoolChangeService(
                     throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
-                await validator.ValidateChange(school, request, actor.UserId, now, ct);
+                await validator.ValidateAsync(school, request, actor.UserId, now, ct);
                 var result = Guid.NewGuid();
                 operationRepository.Add(
                     new SchoolCoordination

@@ -8,7 +8,7 @@ public sealed class SchoolChangeApplier(
     IInvitationRepository invitationRepository
 ) : ISchoolChangeApplier
 {
-    public async Task ApplyChange(
+    public async Task ApplyAsync(
         SchoolCoordination c,
         SchoolChangeRequest r,
         CancellationToken ct,

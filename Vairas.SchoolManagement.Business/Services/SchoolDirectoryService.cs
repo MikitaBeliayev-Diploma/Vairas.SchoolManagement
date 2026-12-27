@@ -13,7 +13,7 @@ public sealed class SchoolDirectoryService(
         CancellationToken ct
     )
     {
-        await using var transaction = await admission.Open(school, actor, true, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         var now = await unitOfWork.NowAsync(ct);
         var members = await membershipRepository.ListInRoleAsync(SchoolRole.Teacher, ct);
         var result = new List<TeacherResourceResponse>();
@@ -34,7 +34,7 @@ public sealed class SchoolDirectoryService(
         CancellationToken ct
     )
     {
-        await using var transaction = await admission.Open(school, actor, true, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         return (await membershipRepository.ListAsync(ct))
             .Select(x => new MembershipResponse(x.MembershipId, x.UserId, x.Role, x.StartedAt, x.EndedAt, x.Revision))
             .ToArray();
@@ -50,10 +50,10 @@ public sealed class SchoolDirectoryService(
     {
         IReadOnlyList<SchoolMembership> memberships;
         DateTimeOffset now;
-        await using (var transaction = await admission.Open(school, actor, true, false, ct))
+        await using (var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct))
         {
             now = await unitOfWork.NowAsync(ct);
-            if (await admission.Admin(school, actor.UserId, now, ct) is null)
+            if (await admission.FindAdministratorAsync(actor.UserId, now, ct) is null)
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }

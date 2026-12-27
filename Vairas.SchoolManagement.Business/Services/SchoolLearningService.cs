@@ -211,7 +211,6 @@ public sealed class SchoolLearningService(
 
         await IdentityHolds.RequireNoneAsync(
             membershipReviewRepository,
-            request.SchoolId,
             participants.Select(x => x.EnrollmentId).ToArray(),
             true,
             ct

@@ -3,14 +3,13 @@ namespace Vairas.SchoolManagement.Business.Services;
 public sealed class BranchService(
     IUnitOfWork unitOfWork,
     ISchoolRepository schoolRepository,
-    IOperationRepository operationRepository,
     ISchoolAdmission admission,
     IOperationJournal journal
 ) : IBranchService
 {
     public async Task<IReadOnlyList<BranchResponse>> BranchesAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
         return (await schoolRepository.ListBranchesAsync(ct))
             .Select(SchoolRules.Branch)
             .OrderBy(x => x.BranchId)
@@ -20,7 +19,7 @@ public sealed class BranchService(
     public async Task<BranchResponse> BranchAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
         return SchoolRules.Branch(
             await schoolRepository.FindBranchAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound)
         );
@@ -59,8 +58,8 @@ public sealed class BranchService(
 
         var command = id.HasValue ? "UpdateBranch" : "CreateBranch";
         var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
-        await using var transaction = await admission.Open(school, actor, true, true, ct);
-        var prior = await journal.Replay(school, operation, fingerprint, actor, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
+        var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         var target = prior != null ? prior.TargetId : id;
         var row = target is Guid branchId ? await schoolRepository.FindBranchAsync(branchId, ct) : null;
         if (prior is not null)
@@ -99,21 +98,19 @@ public sealed class BranchService(
         row.PostalCode = request.PostalCode;
         row.CountryCode = request.CountryCode;
         row.LastOperationId = operation;
-        operationRepository.Add(
-            journal.Operation(
-                school,
-                operation,
-                command,
-                "Branch",
-                row.BranchId,
-                fingerprint,
-                actor,
-                await unitOfWork.NowAsync(ct),
-                expected,
-                row.Revision
-            )
+        journal.Record(
+            school,
+            operation,
+            command,
+            "Branch",
+            row.BranchId,
+            fingerprint,
+            actor,
+            await unitOfWork.NowAsync(ct),
+            expected,
+            row.Revision
         );
-        await journal.Finalize(transaction, actor, ct);
+        await journal.CommitAsync(transaction, actor, ct);
         return new(operation, SchoolRules.Branch(row), false);
     }
 }

@@ -13,10 +13,10 @@ public sealed class SchedulingAuthorityService(
     TimeProvider clock
 ) : ISchedulingAuthorityService
 {
-    private static bool Grant(MembershipPermissionGrant x, DateTimeOffset now) =>
+    private static bool InEffect(MembershipPermissionGrant x, DateTimeOffset now) =>
         x.StartedAt <= now && (x.EndedAt is null || x.EndedAt > now);
 
-    private async Task<(School Row, SchoolMembership[] Roles, bool Admin)> Scope(
+    private async Task<(School Row, SchoolMembership[] Roles, bool Admin)> ReadScopeAsync(
         Guid school,
         Guid actor,
         CancellationToken ct
@@ -48,7 +48,7 @@ public sealed class SchedulingAuthorityService(
         var started = clock.GetUtcNow();
         await activity.RequireActiveAsync(actor, ct);
         await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
-        var (row, roles, admin) = await Scope(school, actor, ct);
+        var (row, roles, admin) = await ReadScopeAsync(school, actor, ct);
         var now = await unitOfWork.NowAsync(ct);
         var ids = roles.Select(x => x.MembershipId).ToArray();
         var grants = await membershipRepository.ListGrantsAsync(ids, ct);
@@ -60,7 +60,7 @@ public sealed class SchedulingAuthorityService(
             Guid.Empty,
             true,
             admin,
-            admin && grants.Any(x => x.Permission == Permission.SchoolRuleOwner && Grant(x, now)),
+            admin && grants.Any(x => x.Permission == Permission.SchoolRuleOwner && InEffect(x, now)),
             admin && access.LessonCorrectionUserIds.Contains(actor),
             false,
             roles.Any(x => x.Role == SchoolRole.Teacher),
@@ -96,7 +96,7 @@ public sealed class SchedulingAuthorityService(
             ? await activity.BindingAsync("Student", studentId, ct)
             : null;
         await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
-        var (school, roles, admin) = await Scope(r.SchoolId, value.ActorUserId, ct);
+        var (school, roles, admin) = await ReadScopeAsync(r.SchoolId, value.ActorUserId, ct);
         var now = await unitOfWork.NowAsync(ct);
         // AC-087: a learner profile that is bound to no active account has no established identity. The administrator is told
         // so; anyone else is simply denied.
@@ -156,7 +156,7 @@ public sealed class SchedulingAuthorityService(
 
             if (value.Allocating)
             {
-                await IdentityHolds.RequireNoneAsync(membershipReviewRepository, r.SchoolId, [enrollment], admin, ct);
+                await IdentityHolds.RequireNoneAsync(membershipReviewRepository, [enrollment], admin, ct);
             }
         }
         else if (r.GroupId is Guid group)
@@ -231,7 +231,6 @@ public sealed class SchedulingAuthorityService(
             {
                 await IdentityHolds.RequireNoneAsync(
                     membershipReviewRepository,
-                    r.SchoolId,
                     participants.Select(x => x.EnrollmentId).ToArray(),
                     admin,
                     ct
@@ -255,7 +254,7 @@ public sealed class SchedulingAuthorityService(
             ct
         );
         var teacherAssessor = assessorGrants.Any(x =>
-            Grant(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
+            InEffect(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
         );
         var own = roles.Select(x => x.MembershipId).ToArray();
         var grants = await membershipRepository.ListGrantsAsync(own, ct);
@@ -267,7 +266,7 @@ public sealed class SchedulingAuthorityService(
             r.BranchId,
             true,
             admin,
-            admin && grants.Any(x => x.Permission == Permission.SchoolRuleOwner && Grant(x, now)),
+            admin && grants.Any(x => x.Permission == Permission.SchoolRuleOwner && InEffect(x, now)),
             admin && access.LessonCorrectionUserIds.Contains(value.ActorUserId),
             teacherAssessor,
             roles.Any(x => x.Role == SchoolRole.Teacher),

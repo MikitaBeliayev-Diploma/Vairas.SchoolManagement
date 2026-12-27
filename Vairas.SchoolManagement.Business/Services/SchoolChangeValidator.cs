@@ -11,7 +11,7 @@ public sealed class SchoolChangeValidator(
     ILearningCompletionClient? learning = null
 ) : ISchoolChangeValidator
 {
-    public async Task ValidateChange(
+    public async Task ValidateAsync(
         Guid school,
         SchoolChangeRequest r,
         Guid actor,

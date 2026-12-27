@@ -6,7 +6,6 @@ public sealed class TrainingGroupService(
     IMembershipRepository membershipRepository,
     IEnrollmentRepository enrollmentRepository,
     ITrainingGroupRepository trainingGroupRepository,
-    IOperationRepository operationRepository,
     ISchoolAdmission admission,
     IOperationJournal journal,
     SchoolAccessOptions access
@@ -14,10 +13,13 @@ public sealed class TrainingGroupService(
 {
     public async Task<IReadOnlyList<GroupResponse>> GroupsAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
         var now = await unitOfWork.NowAsync(ct);
         var groups = await trainingGroupRepository.ListAsync(ct);
-        if (access.IsPlatformOperator(actor.UserId) || await admission.Admin(school, actor.UserId, now, ct) is not null)
+        if (
+            access.IsPlatformOperator(actor.UserId)
+            || await admission.FindAdministratorAsync(actor.UserId, now, ct) is not null
+        )
         {
             return groups.Select(SchoolRules.Group).OrderBy(x => x.GroupId).ToArray();
         }
@@ -60,8 +62,8 @@ public sealed class TrainingGroupService(
     public async Task<GroupResponse> GroupAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
-        if (!await admission.CanGroup(school, id, actor, ct))
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
+        if (!await admission.CanSeeGroupAsync(id, actor, ct))
         {
             throw new NotFoundException(FailureReasons.NotFound);
         }
@@ -99,8 +101,8 @@ public sealed class TrainingGroupService(
         );
         var command = id.HasValue ? "RenameGroup" : "CreateGroup";
         var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
-        await using var transaction = await admission.Open(school, actor, true, true, ct);
-        var prior = await journal.Replay(school, operation, fingerprint, actor, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
+        var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         var target = prior != null ? prior.TargetId : id;
         var row = target is Guid groupId ? await trainingGroupRepository.FindAsync(groupId, ct) : null;
         if (prior is not null)
@@ -154,21 +156,19 @@ public sealed class TrainingGroupService(
         }
         row.Name = request.Name;
         row.LastOperationId = operation;
-        operationRepository.Add(
-            journal.Operation(
-                school,
-                operation,
-                command,
-                "TrainingGroup",
-                row.GroupId,
-                fingerprint,
-                actor,
-                await unitOfWork.NowAsync(ct),
-                expected,
-                row.Revision
-            )
+        journal.Record(
+            school,
+            operation,
+            command,
+            "TrainingGroup",
+            row.GroupId,
+            fingerprint,
+            actor,
+            await unitOfWork.NowAsync(ct),
+            expected,
+            row.Revision
         );
-        await journal.Finalize(transaction, actor, ct);
+        await journal.CommitAsync(transaction, actor, ct);
         return new(operation, SchoolRules.Group(row), false);
     }
 }

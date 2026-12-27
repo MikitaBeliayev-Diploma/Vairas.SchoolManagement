@@ -11,7 +11,7 @@ public sealed class SchedulingTransitionBuilder(
     TimeProvider clock
 ) : ISchedulingTransitionBuilder
 {
-    public async Task<SchedulingTransition> BuildTransition(
+    public async Task<SchedulingTransition> BuildAsync(
         SchoolCoordination row,
         SchoolChangeRequest r,
         CancellationToken ct
@@ -111,7 +111,7 @@ public sealed class SchedulingTransitionBuilder(
         );
     }
 
-    public async Task<SchoolChangeRequest> MembershipResource(
+    public async Task<SchoolChangeRequest> ResolveMembershipResourceAsync(
         Guid school,
         SchoolChangeRequest request,
         SchoolActor actor,

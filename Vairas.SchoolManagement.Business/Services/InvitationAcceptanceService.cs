@@ -13,9 +13,6 @@ public sealed class InvitationAcceptanceService(
     ISchoolSchedulingClient? schedulingClient = null
 ) : IInvitationAcceptanceService
 {
-    private async Task<bool> IssuerValid(SchoolInvitation i, DateTimeOffset now, CancellationToken ct) =>
-        await admission.ValidIssuerAsync(i, now, ct) is not null;
-
     public async Task<AcceptanceResponse> AcceptAsync(
         Guid school,
         Guid id,
@@ -55,7 +52,7 @@ public sealed class InvitationAcceptanceService(
         var fingerprint = SchoolRules.Fingerprint("AcceptInvitation", id, request, actor);
         Guid issuer;
         // External activity calls must not be made while holding School write locks.
-        await using (var read = await admission.InvitationScope(school, actor, false, ct))
+        await using (var read = await admission.OpenForInvitationAsync(school, actor, write: false, ct))
         {
             var invitation = await invitationRepository.FindOfTargetAsync(id, actor.UserId, ct)
                 ?? throw new NotFoundException(FailureReasons.NotFound);
@@ -67,7 +64,7 @@ public sealed class InvitationAcceptanceService(
 
             if (invitation.Status == InvitationStatus.Accepted)
             {
-                return await Accepted(invitation, ct);
+                return await AcceptedAsync(invitation, ct);
             }
 
             SchoolRules.Pending(invitation, await unitOfWork.NowAsync(ct));
@@ -76,14 +73,14 @@ public sealed class InvitationAcceptanceService(
             issuer = issued.ActorUserId;
         }
         await activity.RequireActiveAsync(issuer, ct);
-        await using var transaction = await admission.InvitationScope(school, actor, true, ct);
+        await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: true, ct);
         var now = await unitOfWork.NowAsync(ct);
         var i = await invitationRepository.FindOfTargetAsync(id, actor.UserId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
-        var existing = await journal.Replay(school, operation, fingerprint, actor, ct);
+        var existing = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         if (i.Status == InvitationStatus.Accepted)
         {
-            return await Accepted(i, ct);
+            return await AcceptedAsync(i, ct);
         }
 
         if (existing is not null)
@@ -93,7 +90,10 @@ public sealed class InvitationAcceptanceService(
 
         SchoolRules.Pending(i, now);
         SchoolRules.Match(request.ExpectedRevision, i.Revision);
-        if (await schoolRepository.FindActiveAsync(school, ct) is null || !await IssuerValid(i, now, ct))
+        if (
+            await schoolRepository.FindActiveAsync(school, ct) is null
+            || await admission.FindValidIssuerAsync(i, now, ct) is null
+        )
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
@@ -133,19 +133,17 @@ public sealed class InvitationAcceptanceService(
         i.AcceptedAt = now;
         i.AcceptedOperationId = operation;
         i.ResultMembershipId = matching.MembershipId;
-        operationRepository.Add(
-            journal.Operation(
-                school,
-                operation,
-                "AcceptInvitation",
-                "SchoolInvitation",
-                id,
-                fingerprint,
-                actor,
-                now,
-                request.ExpectedRevision,
-                i.Revision
-            )
+        journal.Record(
+            school,
+            operation,
+            "AcceptInvitation",
+            "SchoolInvitation",
+            id,
+            fingerprint,
+            actor,
+            now,
+            request.ExpectedRevision,
+            i.Revision
         );
         var response = new AcceptanceResponse(
             operation,
@@ -158,11 +156,11 @@ public sealed class InvitationAcceptanceService(
             matching.MembershipId,
             null
         );
-        await journal.Finalize(transaction, actor, ct);
+        await journal.CommitAsync(transaction, actor, ct);
         return response;
     }
 
-    private async Task<AcceptanceResponse> Accepted(SchoolInvitation i, CancellationToken ct)
+    private async Task<AcceptanceResponse> AcceptedAsync(SchoolInvitation i, CancellationToken ct)
     {
         var op = (
             i.AcceptedOperationId is Guid acceptedOperation

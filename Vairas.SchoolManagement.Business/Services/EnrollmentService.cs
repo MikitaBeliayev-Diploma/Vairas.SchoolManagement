@@ -18,7 +18,7 @@ public sealed class EnrollmentService(
         CancellationToken ct
     )
     {
-        var (result, learners) = await VisibleCoreAsync(school, actor, ct);
+        var (result, learners) = await ListVisibleAsync(school, actor, ct);
         if (learners.Length == 0 || result.Count == 0)
         {
             return result;
@@ -50,14 +50,15 @@ public sealed class EnrollmentService(
             .ToArray();
     }
 
-    private async Task<(List<EnrollmentResponse> Result, Guid[] Learners)> VisibleCoreAsync(
+    private async Task<(List<EnrollmentResponse> Result, Guid[] Learners)> ListVisibleAsync(
         Guid school,
         SchoolActor actor,
         CancellationToken ct
     )
     {
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
-        var administrator = await admission.Admin(school, actor.UserId, await unitOfWork.NowAsync(ct), ct) is not null;
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
+        var administrator =
+            await admission.FindAdministratorAsync(actor.UserId, await unitOfWork.NowAsync(ct), ct) is not null;
         var learners = administrator
             ? (await membershipRepository.ListInRoleAsync(SchoolRole.Student, ct))
                 .Select(x => x.UserId)
@@ -70,7 +71,7 @@ public sealed class EnrollmentService(
         {
             try
             {
-                var visible = await VisibleEnrollmentAsync(school, row.EnrollmentId, actor, ct);
+                var visible = await VisibleEnrollmentAsync(row.EnrollmentId, actor, ct);
                 var now = await unitOfWork.NowAsync(ct);
                 var assignments = await trainingGroupRepository.ListAssociationsOfEnrollmentAsync(row.EnrollmentId, ct);
                 var current = assignments
@@ -93,26 +94,21 @@ public sealed class EnrollmentService(
     public async Task<EnrollmentResponse> EnrollmentAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
-        return await VisibleEnrollmentAsync(school, id, actor, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
+        return await VisibleEnrollmentAsync(id, actor, ct);
     }
 
     /// <summary>
     /// The enrollment as the actor may see it: the learner themselves, an administrator, or a teacher of a group the
     /// enrollment is in now. It runs inside the open transaction of the school.
     /// </summary>
-    private async Task<EnrollmentResponse> VisibleEnrollmentAsync(
-        Guid school,
-        Guid id,
-        SchoolActor actor,
-        CancellationToken ct
-    )
+    private async Task<EnrollmentResponse> VisibleEnrollmentAsync(Guid id, SchoolActor actor, CancellationToken ct)
     {
         var row = await enrollmentRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
             !access.IsPlatformOperator(actor.UserId)
             && actor.StudentId != row.StudentId
-            && await admission.Admin(school, actor.UserId, await unitOfWork.NowAsync(ct), ct) is null
+            && await admission.FindAdministratorAsync(actor.UserId, await unitOfWork.NowAsync(ct), ct) is null
         )
         {
             if (actor.TeacherId is not Guid teacher)

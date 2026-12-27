@@ -15,7 +15,7 @@ public sealed class MembershipReviewService(
         CancellationToken ct
     )
     {
-        await using var transaction = await admission.Open(school, actor, true, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         return (await membershipReviewRepository.ListAsync(includeResolved, ct))
             .OrderBy(x => x.RaisedAt)
             .ThenBy(x => x.ReviewId)
@@ -38,7 +38,7 @@ public sealed class MembershipReviewService(
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        await using var transaction = await admission.Open(school, actor, true, true, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
         var row = await membershipReviewRepository.FindAsync(review, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (row.ResolvedAt is not null)
@@ -75,7 +75,7 @@ public sealed class MembershipReviewService(
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        await using var transaction = await admission.Open(school, actor, true, true, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
         var row = await enrollmentRepository.FindAsync(enrollment, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         var replay = await membershipReviewRepository.FindOfEnrollmentBySourceAsync(operation, enrollment, ct);

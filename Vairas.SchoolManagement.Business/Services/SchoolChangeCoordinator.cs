@@ -35,7 +35,7 @@ public sealed class SchoolChangeCoordinator(
 
         if (initial.State == "AbortPending")
         {
-            return await FinishAbort(school, operation, ct);
+            return await FinishAbortAsync(school, operation, ct);
         }
 
         if (initial.State == "Pending")
@@ -46,7 +46,7 @@ public sealed class SchoolChangeCoordinator(
         var command = CoordinationWire.Read<SchoolChangeRequest>(initial.CommandJson);
         if (initial.TransitionJson.Length == 0)
         {
-            var transition = await transitions.BuildTransition(initial, command, ct);
+            var transition = await transitions.BuildAsync(initial, command, ct);
             await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
             var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
             if (row.State != "Pending")
@@ -121,11 +121,11 @@ public sealed class SchoolChangeCoordinator(
                     throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
                 }
 
-                await applier.ApplyChange(row, command, ct, completionEvidence);
+                await applier.ApplyAsync(row, command, ct, completionEvidence);
                 schoolRow.Revision = row.AfterRevision;
                 schoolRow.UpdatedAt = clock.GetUtcNow();
                 row.State = "LocalApplied";
-                await learningEvents.QueueLearningEvents(row, command, ct);
+                await learningEvents.QueueAsync(row, command, ct);
                 var op = (await operationRepository.FindAsync(operation, ct))!;
                 op.Status = OperationStatus.ReconciliationPending;
                 op.ResultingSchoolRevision = row.AfterRevision;
@@ -137,7 +137,7 @@ public sealed class SchoolChangeCoordinator(
             var state = (await operationRepository.FindCoordinationAsync(operation, ct))!.State;
             if (state == "AbortPending")
             {
-                return await FinishAbort(school, operation, ct);
+                return await FinishAbortAsync(school, operation, ct);
             }
 
             if (state == "Aborted")
@@ -245,10 +245,10 @@ public sealed class SchoolChangeCoordinator(
                 await transaction.CommitAsync(ct);
             }
         }
-        return await FinishAbort(school, operation, ct);
+        return await FinishAbortAsync(school, operation, ct);
     }
 
-    private async Task<SchoolChangeResponse> FinishAbort(Guid school, Guid operation, CancellationToken ct)
+    private async Task<SchoolChangeResponse> FinishAbortAsync(Guid school, Guid operation, CancellationToken ct)
     {
         var result = await scheduling.FinishAsync(school, operation, "abort", ct);
         if (result.SchoolId != school || result.OperationId != operation || result.Status != "Aborted")

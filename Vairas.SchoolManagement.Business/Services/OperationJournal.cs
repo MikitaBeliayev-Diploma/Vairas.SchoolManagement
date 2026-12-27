@@ -3,8 +3,8 @@ namespace Vairas.SchoolManagement.Business.Services;
 public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepository operationRepository)
     : IOperationJournal
 {
-    public async Task<SchoolOperation?> Replay(
-        Guid school,
+    /// <summary>The row of this command if it was already carried out. The same key with another request is refused.</summary>
+    public async Task<SchoolOperation?> FindReplayAsync(
         Guid operation,
         string fingerprint,
         SchoolActor actor,
@@ -21,7 +21,8 @@ public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepositor
         return prior;
     }
 
-    public SchoolOperation Operation(
+    /// <summary>Adds the row of a command that was carried out, to be saved with the changes it made.</summary>
+    public SchoolOperation Record(
         Guid school,
         Guid operation,
         string command,
@@ -32,8 +33,9 @@ public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepositor
         DateTimeOffset now,
         long? expected,
         long result
-    ) =>
-        new()
+    )
+    {
+        var row = new SchoolOperation
         {
             SchoolId = school,
             OperationId = operation,
@@ -51,8 +53,12 @@ public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepositor
             AuthorityBasis = "current school authority",
             OutcomeCode = "COMMITTED",
         };
+        operationRepository.Add(row);
+        return row;
+    }
 
-    public async Task Finalize(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct)
+    /// <summary>Commits the command, unless the admission of the actor ran out while it was carried out.</summary>
+    public async Task CommitAsync(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Fresh(actor, await unitOfWork.NowAsync(ct));
         await transaction.CommitAsync(ct);

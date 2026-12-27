@@ -6,7 +6,6 @@ public sealed class SchoolService(
     IMembershipRepository membershipRepository,
     IEnrollmentRepository enrollmentRepository,
     ITrainingGroupRepository trainingGroupRepository,
-    IOperationRepository operationRepository,
     ISchoolAdmission admission,
     IOperationJournal journal,
     TimeProvider clock
@@ -52,7 +51,7 @@ public sealed class SchoolService(
 
     public async Task<SchoolResponse> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
-        await using var transaction = await admission.Open(school, actor, false, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
         return SchoolDto((await schoolRepository.FindAsync(school, ct))!);
     }
 
@@ -73,8 +72,8 @@ public sealed class SchoolService(
             new { request.ExpectedRevision, Name = name },
             actor
         );
-        await using var transaction = await admission.Open(school, actor, true, true, ct);
-        var prior = await journal.Replay(school, operation, fingerprint, actor, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
+        var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         var row = (await schoolRepository.FindAsync(school, ct))!;
         if (prior is not null)
         {
@@ -85,21 +84,19 @@ public sealed class SchoolService(
         row.Name = name;
         row.Revision++;
         row.UpdatedAt = await unitOfWork.NowAsync(ct);
-        operationRepository.Add(
-            journal.Operation(
-                school,
-                operation,
-                "RenameSchool",
-                "School",
-                school,
-                fingerprint,
-                actor,
-                row.UpdatedAt,
-                request.ExpectedRevision,
-                row.Revision
-            )
+        journal.Record(
+            school,
+            operation,
+            "RenameSchool",
+            "School",
+            school,
+            fingerprint,
+            actor,
+            row.UpdatedAt,
+            request.ExpectedRevision,
+            row.Revision
         );
-        await journal.Finalize(transaction, actor, ct);
+        await journal.CommitAsync(transaction, actor, ct);
         return new(operation, SchoolDto(row), false);
     }
 
@@ -120,7 +117,7 @@ public sealed class SchoolService(
             SchoolRules.Revision(revision);
         }
 
-        await using var transaction = await admission.Open(school, actor, true, false, ct);
+        await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         var exists = target switch
         {
             "Enrollment" => await enrollmentRepository.FindAsync(id, ct) is not null,

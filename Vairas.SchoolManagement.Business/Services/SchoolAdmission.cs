@@ -11,7 +11,7 @@ public sealed class SchoolAdmission(
     TimeProvider clock
 ) : ISchoolAdmission
 {
-    public async Task<IUnitOfWorkTransaction> InvitationScope(
+    public async Task<IUnitOfWorkTransaction> OpenForInvitationAsync(
         Guid school,
         SchoolActor actor,
         bool write,
@@ -24,7 +24,7 @@ public sealed class SchoolAdmission(
         try
         {
             SchoolRules.Fresh(actor, await unitOfWork.NowAsync(ct));
-            if (write && await HasPendingCoordinationAsync(school, ct))
+            if (write && await HasPendingCoordinationAsync(ct))
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
@@ -39,7 +39,7 @@ public sealed class SchoolAdmission(
         }
     }
 
-    public async Task<Guid?> ValidIssuerAsync(SchoolInvitation i, DateTimeOffset now, CancellationToken ct)
+    public async Task<Guid?> FindValidIssuerAsync(SchoolInvitation i, DateTimeOffset now, CancellationToken ct)
     {
         var operation = await operationRepository.FindAsync(i.IssuedOperationId, ct);
         if (operation is null || operation.ActorUserId == Guid.Empty)
@@ -62,10 +62,10 @@ public sealed class SchoolAdmission(
         return access.IsPlatformOperator(operation.ActorUserId) ? operation.ActorUserId : null;
     }
 
-    public async Task<IUnitOfWorkTransaction> Open(
+    public async Task<IUnitOfWorkTransaction> OpenAsync(
         Guid school,
         SchoolActor actor,
-        bool admin,
+        bool administrator,
         bool write,
         CancellationToken ct
     )
@@ -81,14 +81,14 @@ public sealed class SchoolAdmission(
             if (
                 !access.IsPlatformOperator(actor.UserId)
                 && !memberships.Any(m =>
-                    SchoolRules.Effective(m, now) && (!admin || m.Role == SchoolRole.Administrator)
+                    SchoolRules.Effective(m, now) && (!administrator || m.Role == SchoolRole.Administrator)
                 )
             )
             {
                 throw new NotFoundException(FailureReasons.NotFound);
             }
 
-            if (write && await HasPendingCoordinationAsync(school, ct))
+            if (write && await HasPendingCoordinationAsync(ct))
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
             }
@@ -109,18 +109,18 @@ public sealed class SchoolAdmission(
         }
     }
 
-    public async Task<bool> HasPendingCoordinationAsync(Guid school, CancellationToken ct) =>
+    public async Task<bool> HasPendingCoordinationAsync(CancellationToken ct) =>
         (await operationRepository.ListPendingCoordinationAsync(ct)).Count > 0;
 
-    public async Task<SchoolMembership?> Admin(Guid school, Guid user, DateTimeOffset now, CancellationToken ct) =>
+    public async Task<SchoolMembership?> FindAdministratorAsync(Guid user, DateTimeOffset now, CancellationToken ct) =>
         (await membershipRepository.ListOfUserInRoleAsync(user, SchoolRole.Administrator, ct)).SingleOrDefault(x =>
             SchoolRules.Effective(x, now)
         );
 
-    public async Task<bool> CanGroup(Guid school, Guid group, SchoolActor actor, CancellationToken ct)
+    public async Task<bool> CanSeeGroupAsync(Guid group, SchoolActor actor, CancellationToken ct)
     {
         var now = await unitOfWork.NowAsync(ct);
-        if (access.IsPlatformOperator(actor.UserId) || await Admin(school, actor.UserId, now, ct) is not null)
+        if (access.IsPlatformOperator(actor.UserId) || await FindAdministratorAsync(actor.UserId, now, ct) is not null)
         {
             return true;
         }

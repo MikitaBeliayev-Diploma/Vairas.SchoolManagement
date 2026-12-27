@@ -54,7 +54,7 @@ public sealed class SchoolProvisioningService(
             if (
                 i is not null
                 && (i.Status == InvitationStatus.Accepted || i.Status == InvitationStatus.Pending && i.ExpiresAt > now)
-                && await admission.ValidIssuerAsync(i, now, ct) is Guid issuer
+                && await admission.FindValidIssuerAsync(i, now, ct) is Guid issuer
             )
             {
                 allowed = true;
