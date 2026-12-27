@@ -13,6 +13,10 @@ public sealed class InvitationAcceptanceService(
     ISchoolSchedulingClient? schedulingClient = null
 ) : IInvitationAcceptanceService
 {
+    /// <summary>
+    /// With Scheduling connected an acceptance is a school change like any other. Without it only a member of staff
+    /// who already has the membership can accept: nothing changes that Scheduling would have to know of.
+    /// </summary>
     public async Task<AcceptanceResponse> AcceptAsync(
         Guid school,
         Guid id,
@@ -27,112 +31,123 @@ public sealed class InvitationAcceptanceService(
         SchoolRules.Revision(request.ExpectedRevision);
         if (coordination is not null && schedulingClient?.Enabled == true)
         {
-            var result = await coordination.ChangeAsync(
-                school,
-                operation,
-                new("AcceptInvitation", id, request.ExpectedRevision),
-                actor,
-                ct
-            );
-            await using var completed = await unitOfWork.BeginTransactionAsync(school, false, ct);
-            var invitation = await invitationRepository.FindAsync(id, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            return new(
-                operation,
-                school,
-                id,
-                invitation.Revision,
-                result.State == "Committed" ? OperationStatus.Committed : OperationStatus.ReconciliationPending,
-                result.State,
-                result.State == "Committed",
-                invitation.ResultMembershipId,
-                invitation.ResultEnrollmentId
-            );
+            return await AcceptThroughSchedulingAsync(school, id, operation, request, actor, ct);
         }
+
         var fingerprint = SchoolRules.Fingerprint("AcceptInvitation", id, request, actor);
-        Guid issuer;
-        // External activity calls must not be made while holding School write locks.
-        await using (var read = await admission.OpenForInvitationAsync(school, actor, write: false, ct))
+        // The owner of users is asked between two transactions: no call leaves this service while it holds the
+        // lock of the school.
+        var (accepted, issuerUserId) = await ReadIssuerAsync(school, id, operation, fingerprint, actor, ct);
+        if (accepted is not null)
         {
-            var invitation = await invitationRepository.FindOfTargetAsync(id, actor.UserId, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            var prior = await operationRepository.FindAsync(operation, ct);
-            if (prior is not null)
-            {
-                SchoolRules.Replay(prior, fingerprint, actor.UserId);
-            }
-
-            if (invitation.Status == InvitationStatus.Accepted)
-            {
-                return await AcceptedAsync(invitation, ct);
-            }
-
-            SchoolRules.Pending(invitation, await unitOfWork.NowAsync(ct));
-            var issued = await operationRepository.FindAsync(invitation.IssuedOperationId, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            issuer = issued.ActorUserId;
+            return accepted;
         }
-        await activity.RequireActiveAsync(issuer, ct);
+
+        await activity.RequireActiveAsync(issuerUserId, ct);
+        return await AcceptLocallyAsync(school, id, operation, request, fingerprint, issuerUserId, actor, ct);
+    }
+
+    private async Task<AcceptanceResponse> AcceptThroughSchedulingAsync(
+        Guid school,
+        Guid id,
+        Guid operation,
+        AcceptInvitationRequest request,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        var result = await coordination!.ChangeAsync(
+            school,
+            operation,
+            new("AcceptInvitation", id, request.ExpectedRevision),
+            actor,
+            ct
+        );
+        await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
+        var invitation = await invitationRepository.FindAsync(id, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        return new(
+            operation,
+            school,
+            id,
+            invitation.Revision,
+            result.State == "Committed" ? OperationStatus.Committed : OperationStatus.ReconciliationPending,
+            result.State,
+            result.State == "Committed",
+            invitation.ResultMembershipId,
+            invitation.ResultEnrollmentId
+        );
+    }
+
+    /// <summary>The answer of an invitation that is already accepted, or the user who issued a pending one.</summary>
+    private async Task<(AcceptanceResponse? Accepted, Guid IssuerUserId)> ReadIssuerAsync(
+        Guid school,
+        Guid id,
+        Guid operation,
+        string fingerprint,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: false, ct);
+        var invitation = await invitationRepository.FindOfTargetAsync(id, actor.UserId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        var prior = await operationRepository.FindAsync(operation, ct);
+        if (prior is not null)
+        {
+            SchoolRules.Replay(prior, fingerprint, actor.UserId);
+        }
+
+        if (invitation.Status == InvitationStatus.Accepted)
+        {
+            return (await AcceptedAsync(invitation, ct), Guid.Empty);
+        }
+
+        SchoolRules.Pending(invitation, await unitOfWork.NowAsync(ct));
+        var issued = await operationRepository.FindAsync(invitation.IssuedOperationId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        return (null, issued.ActorUserId);
+    }
+
+    /// <summary>Everything read before is read again under the lock of the school, and only then is it accepted.</summary>
+    private async Task<AcceptanceResponse> AcceptLocallyAsync(
+        Guid school,
+        Guid id,
+        Guid operation,
+        AcceptInvitationRequest request,
+        string fingerprint,
+        Guid issuerUserId,
+        SchoolActor actor,
+        CancellationToken ct
+    )
+    {
         await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: true, ct);
         var now = await unitOfWork.NowAsync(ct);
-        var i = await invitationRepository.FindOfTargetAsync(id, actor.UserId, ct)
+        var invitation = await invitationRepository.FindOfTargetAsync(id, actor.UserId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
-        var existing = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
-        if (i.Status == InvitationStatus.Accepted)
+        var replay = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
+        if (invitation.Status == InvitationStatus.Accepted)
         {
-            return await AcceptedAsync(i, ct);
+            return await AcceptedAsync(invitation, ct);
         }
 
-        if (existing is not null)
+        if (replay is not null)
         {
             throw new ConflictException(FailureReasons.InvitationTerminal);
         }
 
-        SchoolRules.Pending(i, now);
-        SchoolRules.Match(request.ExpectedRevision, i.Revision);
-        if (
-            await schoolRepository.FindActiveAsync(school, ct) is null
-            || await admission.FindValidIssuerAsync(i, now, ct) is null
-        )
-        {
-            throw new ForbiddenException(FailureReasons.AccessDenied);
-        }
-
-        var issuedAgain = await operationRepository.FindAsync(i.IssuedOperationId, ct);
-        if (issuedAgain?.ActorUserId != issuer)
-        {
-            throw new ConflictException(FailureReasons.RevisionConflict);
-        }
-
-        if (i.Role == SchoolRole.Student)
-        {
-            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
-        }
-
-        if (
-            i.Role == SchoolRole.Teacher && actor.TeacherId is null
-            || i.Role == SchoolRole.Administrator && actor.AdministratorId is null
-        )
-        {
-            throw new UnprocessableEntityException(FailureReasons.OwnProfileRequired);
-        }
-
-        var matching = (await membershipRepository.ListOfUserInRoleAsync(actor.UserId, i.Role, ct)).SingleOrDefault(x =>
-            SchoolRules.Effective(x, now)
-        );
-        if (matching is null)
-        {
-            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
-        }
-        // Only unchanged effective staff reuse is a local-only acceptance.
+        SchoolRules.Pending(invitation, now);
+        SchoolRules.Match(request.ExpectedRevision, invitation.Revision);
+        await RequireSameValidIssuerAsync(school, invitation, issuerUserId, now, ct);
+        var membership = await StaffMembershipAsync(invitation, actor, now, ct);
         now = await unitOfWork.NowAsync(ct);
-        SchoolRules.Pending(i, now);
+        SchoolRules.Pending(invitation, now);
         SchoolRules.Fresh(actor, now);
-        i.Status = InvitationStatus.Accepted;
-        i.Revision++;
-        i.AcceptedAt = now;
-        i.AcceptedOperationId = operation;
-        i.ResultMembershipId = matching.MembershipId;
+        invitation.Status = InvitationStatus.Accepted;
+        invitation.Revision++;
+        invitation.AcceptedAt = now;
+        invitation.AcceptedOperationId = operation;
+        invitation.ResultMembershipId = membership.MembershipId;
         journal.Record(
             school,
             operation,
@@ -143,45 +158,98 @@ public sealed class InvitationAcceptanceService(
             actor,
             now,
             request.ExpectedRevision,
-            i.Revision
+            invitation.Revision
         );
         var response = new AcceptanceResponse(
             operation,
             school,
             id,
-            i.Revision,
+            invitation.Revision,
             OperationStatus.Committed,
             "Completed",
             true,
-            matching.MembershipId,
+            membership.MembershipId,
             null
         );
         await journal.CommitAsync(transaction, actor, ct);
         return response;
     }
 
-    private async Task<AcceptanceResponse> AcceptedAsync(SchoolInvitation i, CancellationToken ct)
+    /// <summary>The school is active and the invitation still stands on the right of the same user who issued it.</summary>
+    private async Task RequireSameValidIssuerAsync(
+        Guid school,
+        SchoolInvitation invitation,
+        Guid issuerUserId,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
     {
-        var op = (
-            i.AcceptedOperationId is Guid acceptedOperation
-                ? await operationRepository.FindAsync(acceptedOperation, ct)
+        if (
+            await schoolRepository.FindActiveAsync(school, ct) is null
+            || await admission.FindValidIssuerAsync(invitation, now, ct) is null
+        )
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        var issued = await operationRepository.FindAsync(invitation.IssuedOperationId, ct);
+        if (issued?.ActorUserId != issuerUserId)
+        {
+            throw new ConflictException(FailureReasons.RevisionConflict);
+        }
+    }
+
+    /// <summary>
+    /// The membership the invited member of staff already has in that role. A learner, or anyone who would get a new
+    /// membership, can accept only through Scheduling.
+    /// </summary>
+    private async Task<SchoolMembership> StaffMembershipAsync(
+        SchoolInvitation invitation,
+        SchoolActor actor,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        if (invitation.Role == SchoolRole.Student)
+        {
+            throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
+        }
+
+        if (
+            invitation.Role == SchoolRole.Teacher && actor.TeacherId is null
+            || invitation.Role == SchoolRole.Administrator && actor.AdministratorId is null
+        )
+        {
+            throw new UnprocessableEntityException(FailureReasons.OwnProfileRequired);
+        }
+
+        var memberships = await membershipRepository.ListOfUserInRoleAsync(actor.UserId, invitation.Role, ct);
+        return memberships.SingleOrDefault(x => SchoolRules.Effective(x, now))
+            ?? throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
+    }
+
+    private async Task<AcceptanceResponse> AcceptedAsync(SchoolInvitation invitation, CancellationToken ct)
+    {
+        var accepted = (
+            invitation.AcceptedOperationId is Guid acceptedOperationId
+                ? await operationRepository.FindAsync(acceptedOperationId, ct)
                 : null
         ) ?? throw new ServiceUnavailableException(FailureReasons.AcceptanceUnverified);
-        if (op.Status != OperationStatus.Committed)
+        if (accepted.Status != OperationStatus.Committed)
         {
             throw new ServiceUnavailableException(FailureReasons.AcceptanceNotFinalized);
         }
 
         return new(
-            op.OperationId,
-            i.SchoolId,
-            i.InvitationId,
-            i.Revision,
-            op.Status,
+            accepted.OperationId,
+            invitation.SchoolId,
+            invitation.InvitationId,
+            invitation.Revision,
+            accepted.Status,
             "Completed",
             true,
-            i.ResultMembershipId,
-            i.ResultEnrollmentId
+            invitation.ResultMembershipId,
+            invitation.ResultEnrollmentId
         );
     }
 }
