@@ -1,8 +1,10 @@
 namespace Vairas.SchoolManagement.Middleware;
 
 /// <summary>
-/// Maps application exception categories to HTTP problem responses. Anything else, a failure of the database
-/// included, is an unexpected error: the client gets a generic 500 and the details go to the log.
+/// Answers every failure of a request as a problem. A refusal of the service gets the status of its kind and names
+/// its reason in the title. The code depends on who asked: a public route answers the code of the kind and the code
+/// of the reason beside it, an internal route answers the code of the reason, because the calling service acts on
+/// it. Anything else, a failure of the database included, is a 500 without details.
 /// </summary>
 public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
@@ -14,34 +16,32 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             logger.LogInformation("Request canceled by the client");
             return true;
         }
+
         var (status, code, title) = exception switch
         {
-            VairasBaseException e => (StatusOf(e), e.Reason.Code, e.Message),
-            _ => (500, "INTERNAL_ERROR", "An unexpected error occurred."),
+            VairasBaseException refusal => (
+                refusal.ToStatusCode(),
+                http.IsInternalRoute() ? refusal.Reason.Code : refusal.ToErrorCode(),
+                refusal.Message
+            ),
+            _ => (
+                StatusCodes.Status500InternalServerError,
+                ApiErrorCodes.InternalError,
+                ApiConstants.UnexpectedErrorTitle
+            ),
         };
+
         // The whole exception goes to the log; the client only ever sees the status, the code and the title.
         logger.Log(
-            status >= 500 ? LogLevel.Error : LogLevel.Warning,
+            status >= StatusCodes.Status500InternalServerError ? LogLevel.Error : LogLevel.Warning,
             exception,
-            "Request failed with {Status} {Code}",
-            status,
-            code
+            "Request failed: {Code}, reason {Reason}, correlation {CorrelationId}",
+            code,
+            (exception as VairasBaseException)?.Reason.Code,
+            CorrelationMiddleware.Id(http)
         );
-        await http.WriteProblemAsync(status, code, title, ct, (exception as BadRequestException)?.Fields);
+        var reason = exception is VairasBaseException named && !http.IsInternalRoute() ? named.Reason.Code : null;
+        await http.WriteProblemAsync(status, code, title, ct, reason, (exception as BadRequestException)?.Fields);
         return true;
     }
-
-    private static int StatusOf(VairasBaseException exception) =>
-        exception switch
-        {
-            BadRequestException => StatusCodes.Status400BadRequest,
-            UnauthorizedException => StatusCodes.Status401Unauthorized,
-            ForbiddenException => StatusCodes.Status403Forbidden,
-            NotFoundException => StatusCodes.Status404NotFound,
-            ConflictException => StatusCodes.Status409Conflict,
-            UnprocessableEntityException => StatusCodes.Status422UnprocessableEntity,
-            ServiceUnavailableException => StatusCodes.Status503ServiceUnavailable,
-            GoneException => StatusCodes.Status410Gone,
-            _ => StatusCodes.Status500InternalServerError,
-        };
 }

@@ -9,13 +9,15 @@ public static class ConfigureExceptionHandling
             {
                 var problem = new ProblemDetails
                 {
-                    Status = 400,
-                    Title = "The request is invalid.",
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = ApiConstants.InvalidRequestTitle,
                     Instance = context.HttpContext.Request.Path,
                 };
-                problem.Extensions["code"] = "VALIDATION_FAILED";
-                problem.Extensions["correlationId"] = CorrelationMiddleware.Id(context.HttpContext);
-                return new BadRequestObjectResult(problem) { ContentTypes = { "application/problem+json" } };
+                problem.Extensions[ApiConstants.ProblemCodeField] = ApiErrorCodes.ValidationFailed;
+                problem.Extensions[ApiConstants.ProblemCorrelationIdField] = CorrelationMiddleware.Id(
+                    context.HttpContext
+                );
+                return new BadRequestObjectResult(problem) { ContentTypes = { ApiConstants.ProblemContentType } };
             }
         );
         services.AddProblemDetails();

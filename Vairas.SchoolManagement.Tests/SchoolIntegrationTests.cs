@@ -485,7 +485,7 @@ public sealed class SchoolIntegrationTests
             await accept.Content.ReadAsStringAsync()
         );
         Assert.That(
-            (await accept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString(),
+            (await accept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString(),
             Is.EqualTo("ACTIVATION_INTEGRATION_NOT_READY")
         );
         await using var db = env.OwnerDb();

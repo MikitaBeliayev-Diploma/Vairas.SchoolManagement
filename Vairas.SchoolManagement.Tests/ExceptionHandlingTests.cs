@@ -5,10 +5,12 @@ public sealed class ExceptionHandlingTests
 {
     private static async Task<(int Status, string Body)> Handle(
         Exception exception,
-        CancellationToken aborted = default
+        CancellationToken aborted = default,
+        string path = "/api/v1/schools"
     )
     {
         var http = new DefaultHttpContext { RequestAborted = aborted };
+        http.Request.Path = path;
         http.Response.Body = new MemoryStream();
         await new ApiExceptionHandler(NullLogger<ApiExceptionHandler>.Instance).TryHandleAsync(
             http,
@@ -24,10 +26,36 @@ public sealed class ExceptionHandlingTests
         (VairasBaseException Exception, int Status) item
     )
     {
-        var (status, body) = await Handle(item.Exception);
+        // The services that call the internal routes act on the code of the reason, so it stays in the code there.
+        var (status, body) = await Handle(item.Exception, path: "/internal/v1/eligibility");
         Assert.That(status, Is.EqualTo(item.Status));
         Assert.That(body, Does.Contain("\"code\":\"" + item.Exception.Reason.Code + "\""));
+        Assert.That(body, Does.Not.Contain("\"reason\""));
     }
+
+    [TestCaseSource(nameof(Kinds))]
+    public async Task A_public_route_answers_the_kind_in_the_code_and_the_reason_beside_it(
+        (VairasBaseException Exception, int Status, string Kind) item
+    )
+    {
+        var (status, body) = await Handle(item.Exception);
+        Assert.That(status, Is.EqualTo(item.Status));
+        Assert.That(body, Does.Contain("\"code\":\"" + item.Kind + "\""));
+        Assert.That(body, Does.Contain("\"reason\":\"" + item.Exception.Reason.Code + "\""));
+        Assert.That(body, Does.Contain("\"title\":\"The operation could not be completed.\""));
+    }
+
+    private static IEnumerable<(VairasBaseException, int, string)> Kinds() =>
+        [
+            (new BadRequestException(Reason("VALIDATION_FAILED")), 400, "VALIDATION_FAILED"),
+            (new UnauthorizedException(Reason("SESSION_INVALID")), 401, "AUTHENTICATION_REQUIRED"),
+            (new ForbiddenException(Reason("ACCESS_DENIED")), 403, "ACCESS_DENIED"),
+            (new NotFoundException(Reason("NOT_FOUND")), 404, "NOT_FOUND"),
+            (new ConflictException(Reason("REVISION_CONFLICT")), 409, "RESOURCE_CONFLICT"),
+            (new GoneException(Reason("INVITATION_EXPIRED")), 410, "RESOURCE_GONE"),
+            (new UnprocessableEntityException(Reason("ASSESSMENT_NOT_READY")), 422, "BUSINESS_RULE_REJECTED"),
+            (new ServiceUnavailableException(Reason("DEPENDENCY_UNAVAILABLE")), 503, "DEPENDENCY_UNAVAILABLE"),
+        ];
 
     private static FailureReason Reason(string code) => new(code, "The operation could not be completed.");
 

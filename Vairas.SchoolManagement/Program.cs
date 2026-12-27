@@ -22,8 +22,8 @@ app.UseExceptionHandler();
 app.UseStatusCodePages(status =>
     status.HttpContext.WriteProblemAsync(
         status.HttpContext.Response.StatusCode,
-        "HTTP_ERROR",
-        "The request could not be completed."
+        ApiErrorCodes.HttpError,
+        ApiConstants.RequestNotCompletedTitle
     )
 );
 app.UseMiddleware<RequestLoggingMiddleware>();
