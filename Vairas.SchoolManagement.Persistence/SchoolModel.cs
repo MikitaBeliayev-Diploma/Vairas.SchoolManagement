@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vairas.SchoolManagement.Domain;
 
-namespace Vairas.SchoolManagement.Persistance;
+namespace Vairas.SchoolManagement.Persistence;
 
 public static class SchoolModel
 {

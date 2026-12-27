@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Vairas.SchoolManagement.Persistance.Migrations
+namespace Vairas.SchoolManagement.Persistence.Migrations
 {
     /// <inheritdoc />
     public partial class LearningOutbox : Migration

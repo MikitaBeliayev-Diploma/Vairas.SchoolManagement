@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Vairas.SchoolManagement.Persistance;
+using Vairas.SchoolManagement.Persistence;
 
 namespace Vairas.SchoolManagement.Integrations;
 

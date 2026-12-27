@@ -26,7 +26,7 @@ using Vairas.Authentication.Persistence.DataAccess;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Configuration.Options;
 using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Persistance;
+using Vairas.SchoolManagement.Persistence;
 using Vairas.UserManagement.Persistence.DataAccess;
 using AuthHasher = Authentication::Vairas.Authentication.Security.Passwords.PasswordHasher;
 using AuthProgram = Authentication::Program;
@@ -75,7 +75,7 @@ public sealed class IntegrationEnvironment : IAsyncDisposable
         get
         {
             var candidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
-            return Directory.Exists(Path.Combine(candidate, "Vairas.SchoolManagement.Persistance"))
+            return Directory.Exists(Path.Combine(candidate, "Vairas.SchoolManagement.Persistence"))
                 ? candidate
                 : Path.GetFullPath(Path.Combine(candidate, "../Vairas.SchoolManagement"));
         }

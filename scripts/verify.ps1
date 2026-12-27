@@ -11,7 +11,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'EF tool restore failed.' }
     dotnet build Vairas.SchoolManagement.slnx --no-restore -c $Configuration --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
-    dotnet ef migrations has-pending-model-changes --project Vairas.SchoolManagement.Persistance --startup-project Vairas.SchoolManagement.Persistance --no-build --configuration $Configuration
+    dotnet ef migrations has-pending-model-changes --project Vairas.SchoolManagement.Persistence --startup-project Vairas.SchoolManagement.Persistence --no-build --configuration $Configuration
     if ($LASTEXITCODE -ne 0) { throw 'EF model differs from migration snapshot.' }
     $started = [DateTime]::UtcNow
     $suffix = Get-Date -Format 'yyyyMMdd-HHmmss'

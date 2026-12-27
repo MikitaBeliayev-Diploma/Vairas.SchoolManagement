@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
-namespace Vairas.SchoolManagement.Persistance;
+namespace Vairas.SchoolManagement.Persistence;
 
 public sealed class DesignTimeFactory : IDesignTimeDbContextFactory<SchoolDbContext>
 {

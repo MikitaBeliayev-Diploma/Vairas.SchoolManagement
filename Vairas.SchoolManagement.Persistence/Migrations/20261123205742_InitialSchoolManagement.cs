@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore.Migrations;
-namespace Vairas.SchoolManagement.Persistance.Migrations;
+namespace Vairas.SchoolManagement.Persistence.Migrations;
 
 public partial class InitialSchoolManagement : Migration
 {

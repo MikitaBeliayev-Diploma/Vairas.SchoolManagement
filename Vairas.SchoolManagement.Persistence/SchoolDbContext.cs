@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql.NameTranslation;
 using Vairas.SchoolManagement.Domain;
 
-namespace Vairas.SchoolManagement.Persistance;
+namespace Vairas.SchoolManagement.Persistence;
 
 public sealed class SchoolDbContext(DbContextOptions<SchoolDbContext> options) : DbContext(options)
 {

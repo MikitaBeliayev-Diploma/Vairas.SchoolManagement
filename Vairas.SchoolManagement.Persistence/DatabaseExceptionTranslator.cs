@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Vairas.SchoolManagement.Business;
 
-namespace Vairas.SchoolManagement.Persistance;
+namespace Vairas.SchoolManagement.Persistence;
 
 /// <summary>
 /// Translates provider-specific failures to application exceptions at the persistence boundary, so the API layer never

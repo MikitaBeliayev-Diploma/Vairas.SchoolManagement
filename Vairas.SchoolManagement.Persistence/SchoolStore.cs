@@ -5,7 +5,7 @@ using Npgsql;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Domain;
 
-namespace Vairas.SchoolManagement.Persistance;
+namespace Vairas.SchoolManagement.Persistence;
 
 public sealed class SchoolStore(IDbContextFactory<SchoolDbContext> factory) : ISchoolStore
 {

@@ -12,7 +12,7 @@ teaching progress.
 | `Vairas.SchoolManagement` | HTTP API: controllers, `Configuration/Configure*`, security, dependency clients, workers |
 | `Vairas.SchoolManagement.Business` | Application services and ports |
 | `Vairas.SchoolManagement.Domain` | Entities and rules |
-| `Vairas.SchoolManagement.Persistance` | `SchoolDbContext`, migrations, store |
+| `Vairas.SchoolManagement.Persistence` | `SchoolDbContext`, migrations, store |
 | `Vairas.SchoolManagement.Tests` | NUnit tests (PostgreSQL via Testcontainers, in-process User Management) |
 
 ## Dependencies

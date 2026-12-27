@@ -5,7 +5,7 @@ using Npgsql;
 using NUnit.Framework;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Middleware;
-using Vairas.SchoolManagement.Persistance;
+using Vairas.SchoolManagement.Persistence;
 
 namespace Vairas.SchoolManagement.Tests;
 

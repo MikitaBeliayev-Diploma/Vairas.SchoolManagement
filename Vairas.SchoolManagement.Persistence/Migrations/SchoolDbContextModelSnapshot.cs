@@ -2,22 +2,19 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Persistance;
+using Vairas.SchoolManagement.Persistence;
 
 #nullable disable
 
-namespace Vairas.SchoolManagement.Persistance.Migrations
+namespace Vairas.SchoolManagement.Persistence.Migrations
 {
     [DbContext(typeof(SchoolDbContext))]
-    [Migration("20261124221042_DeactivationReview")]
-    partial class DeactivationReview
+    partial class SchoolDbContextModelSnapshot : ModelSnapshot
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
+        protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder

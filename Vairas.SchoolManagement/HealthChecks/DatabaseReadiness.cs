@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Vairas.SchoolManagement.Persistance;
+using Vairas.SchoolManagement.Persistence;
 
 namespace Vairas.SchoolManagement.HealthChecks;
 

@@ -9,7 +9,7 @@ using NUnit.Framework;
 using Vairas.Authentication.Business.Interfaces;
 using Vairas.SchoolManagement.Business;
 using Vairas.SchoolManagement.Domain;
-using Vairas.SchoolManagement.Persistance;
+using Vairas.SchoolManagement.Persistence;
 using Vairas.UserManagement.Persistence.DataAccess;
 
 namespace Vairas.SchoolManagement.Tests;

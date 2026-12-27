@@ -7,7 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
     <ProjectReference Include="../Vairas.SchoolManagement.Business/Vairas.SchoolManagement.Business.csproj" />
-    <ProjectReference Include="../Vairas.SchoolManagement.Persistance/Vairas.SchoolManagement.Persistance.csproj" />
+    <ProjectReference Include="../Vairas.SchoolManagement.Persistence/Vairas.SchoolManagement.Persistence.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15"  />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15"  />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
