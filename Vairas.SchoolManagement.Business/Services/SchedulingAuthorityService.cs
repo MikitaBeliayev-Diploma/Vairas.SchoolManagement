@@ -76,27 +76,32 @@ public sealed class SchedulingAuthorityService(
         );
     }
 
+    /// <summary>
+    /// What Scheduling needs to know to place a lesson: that the teacher, the branch and the learners belong to this
+    /// school for the whole of the lesson, and what the actor may do. An individual lesson names an enrollment; a
+    /// group lesson names a group, whose roster becomes the participants.
+    /// </summary>
     public async Task<SchedulingSnapshot> SnapshotAsync(SchedulingSnapshotRequest value, CancellationToken ct)
     {
-        var r = value.Request;
-        SchoolRules.Id(r.SchoolId);
+        var lesson = value.Request;
+        SchoolRules.Id(lesson.SchoolId);
         SchoolRules.Id(value.ActorUserId);
-        SchoolRules.Id(r.TeacherId);
-        SchoolRules.Id(r.BranchId);
-        SchoolRules.Interval(r.StartsAt, r.EndsAt);
+        SchoolRules.Id(lesson.TeacherId);
+        SchoolRules.Id(lesson.BranchId);
+        SchoolRules.Interval(lesson.StartsAt, lesson.EndsAt);
         var started = clock.GetUtcNow();
         await activity.RequireActiveAsync(value.ActorUserId, ct);
-        var teacher = await activity.BindingAsync("Teacher", r.TeacherId, ct);
+        var teacher = await activity.BindingAsync("Teacher", lesson.TeacherId, ct);
         if (!teacher.Active)
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        ProfileBinding? student = r.StudentId is Guid studentId
+        ProfileBinding? student = lesson.StudentId is Guid studentId
             ? await activity.BindingAsync("Student", studentId, ct)
             : null;
-        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
-        var (school, roles, admin) = await ReadScopeAsync(r.SchoolId, value.ActorUserId, ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(lesson.SchoolId, false, ct);
+        var (school, roles, admin) = await ReadScopeAsync(lesson.SchoolId, value.ActorUserId, ct);
         var now = await unitOfWork.NowAsync(ct);
         // AC-087: a learner profile that is bound to no active account has no established identity. The administrator is told
         // so; anyone else is simply denied.
@@ -107,12 +112,13 @@ public sealed class SchedulingAuthorityService(
                 : new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        var branch = await schoolRepository.FindActiveBranchAsync(r.BranchId, ct)
+        var branch = await schoolRepository.FindActiveBranchAsync(lesson.BranchId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
         var teacherRoles = await membershipRepository.ListOfUserInRoleAsync(teacher.UserId, SchoolRole.Teacher, ct);
         if (
             !teacherRoles.Any(x =>
-                SchoolRules.Effective(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
+                SchoolRules.Effective(x, now)
+                && SchoolRules.Covers(x.StartedAt, x.EndedAt, lesson.StartsAt, lesson.EndsAt)
             )
         )
         {
@@ -120,165 +126,220 @@ public sealed class SchedulingAuthorityService(
         }
 
         var participants = Array.Empty<SchedulingParticipant>();
-        long? membership = null;
-        if (r.EnrollmentId is Guid enrollment)
+        long? rosterRevision = null;
+        if (lesson.EnrollmentId is Guid enrollmentId)
         {
-            var e = await enrollmentRepository.FindAsync(enrollment, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            if (
-                student is null
-                || e.StudentId != r.StudentId
-                || e.CategoryCode != r.Category
-                || e.Status != EnrollmentStatus.Active
-                || !SchoolRules.Covers(e.StartedAt, e.EndedAt, r.StartsAt, r.EndsAt)
-            )
-            {
-                throw new ForbiddenException(FailureReasons.AccessDenied);
-            }
-
-            if (
-                !(await membershipRepository.ListOfUserInRoleAsync(student.UserId, SchoolRole.Student, ct)).Any(x =>
-                    SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
-                )
-            )
-            {
-                throw new ForbiddenException(FailureReasons.AccessDenied);
-            }
-
-            if (
-                !admin
-                && !(value.ActorUserId == student.UserId && roles.Any(x => x.Role == SchoolRole.Student))
-                && !(value.ActorUserId == teacher.UserId && roles.Any(x => x.Role == SchoolRole.Teacher))
-            )
-            {
-                throw new NotFoundException(FailureReasons.NotFound);
-            }
-
-            if (value.Allocating)
-            {
-                await IdentityHolds.RequireNoneAsync(membershipReviewRepository, [enrollment], admin, ct);
-            }
+            await RequireLearnerOfLessonAsync(value, enrollmentId, student, teacher, roles, admin, ct);
         }
-        else if (r.GroupId is Guid group)
+        else if (lesson.GroupId is Guid groupId)
         {
-            var g = await trainingGroupRepository.FindAsync(group, ct)
-                ?? throw new NotFoundException(FailureReasons.NotFound);
-            if (
-                g.BranchId != branch.BranchId
-                || g.CategoryCode != r.Category
-                || !SchoolRules.Covers(g.StartedAt, g.EndedAt, r.StartsAt, r.EndsAt)
-            )
-            {
-                throw new ForbiddenException(FailureReasons.AccessDenied);
-            }
-
-            var assignments = await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(
-                group,
-                r.TeacherId,
-                ct
-            );
-            if (!assignments.Any(x => SchoolRules.Covers(x.AssignedAt, x.EndedAt, r.StartsAt, r.EndsAt)))
-            {
-                throw new ForbiddenException(FailureReasons.AccessDenied);
-            }
-
-            var roster = await trainingGroupRepository.ListRosterMembersAsync(group, g.MembershipRevision, ct);
-            participants = roster
-                .Where(x =>
-                    SchoolRules.Covers(x.JoinedAt, x.LeftAt, r.StartsAt, r.EndsAt)
-                    && SchoolRules.Covers(x.EnrollmentStartedAt, x.EnrollmentEndedAt, r.StartsAt, r.EndsAt)
-                )
-                .Select(x => new SchedulingParticipant(x.EnrollmentId, x.StudentId))
-                .ToArray();
-            if (
-                participants.Length == 0
-                || participants.Select(x => x.StudentId).Distinct().Count() != participants.Length
-            )
-            {
-                throw new ConflictException(FailureReasons.AmbiguousParticipant);
-            }
-
-            var isParticipant = false;
-            foreach (var participant in participants)
-            {
-                var binding = await activity.BindingAsync("Student", participant.StudentId, ct);
-                if (!binding.Active)
-                {
-                    throw new ForbiddenException(FailureReasons.AccessDenied);
-                }
-
-                await activity.RequireActiveAsync(binding.UserId, ct);
-                if (
-                    !(await membershipRepository.ListOfUserInRoleAsync(binding.UserId, SchoolRole.Student, ct)).Any(x =>
-                        SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
-                    )
-                )
-                {
-                    throw new ForbiddenException(FailureReasons.AccessDenied);
-                }
-
-                if (binding.UserId == value.ActorUserId && roles.Any(x => x.Role == SchoolRole.Student))
-                {
-                    isParticipant = true;
-                }
-            }
-            if (!admin && value.ActorUserId != teacher.UserId && !isParticipant)
-            {
-                throw new NotFoundException(FailureReasons.NotFound);
-            }
-
-            if (value.Allocating)
-            {
-                await IdentityHolds.RequireNoneAsync(
-                    membershipReviewRepository,
-                    participants.Select(x => x.EnrollmentId).ToArray(),
-                    admin,
-                    ct
-                );
-            }
-
-            membership = g.MembershipRevision;
+            var group = await GroupOfLessonAsync(lesson, groupId, branch, ct);
+            participants = await RosterOfLessonAsync(lesson, group, ct);
+            await RequireParticipantsAsync(value, participants, teacher, roles, admin, ct);
+            rosterRevision = group.MembershipRevision;
         }
         else
         {
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        var teacherMembershipIds = teacherRoles
-            .Where(x => SchoolRules.Effective(x, now))
-            .Select(x => x.MembershipId)
-            .ToArray();
-        var assessorGrants = await membershipRepository.ListGrantsOfPermissionAsync(
-            teacherMembershipIds,
-            Permission.Assessor,
-            ct
-        );
-        var teacherAssessor = assessorGrants.Any(x =>
-            InEffect(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, r.StartsAt, r.EndsAt)
-        );
-        var own = roles.Select(x => x.MembershipId).ToArray();
-        var grants = await membershipRepository.ListGrantsAsync(own, ct);
+        var teacherAssessor = await IsAssessorAsync(teacherRoles, lesson, now, ct);
+        var grants = await membershipRepository.ListGrantsAsync(roles.Select(x => x.MembershipId).ToArray(), ct);
         return new(
-            r.SchoolId,
+            lesson.SchoolId,
             school.Revision,
             value.ActorUserId,
-            r.TeacherId,
-            r.BranchId,
+            lesson.TeacherId,
+            lesson.BranchId,
             true,
             admin,
             admin && grants.Any(x => x.Permission == Permission.SchoolRuleOwner && InEffect(x, now)),
             admin && access.LessonCorrectionUserIds.Contains(value.ActorUserId),
             teacherAssessor,
             roles.Any(x => x.Role == SchoolRole.Teacher),
-            r.EnrollmentId,
-            r.StudentId,
-            r.GroupId,
-            membership,
-            r.Category,
+            lesson.EnrollmentId,
+            lesson.StudentId,
+            lesson.GroupId,
+            rosterRevision,
+            lesson.Category,
             participants,
-            r.StartsAt,
-            r.EndsAt,
+            lesson.StartsAt,
+            lesson.EndsAt,
             started.AddSeconds(30)
+        );
+    }
+
+    /// <summary>
+    /// The enrollment is the named learner's, active in the category of the lesson for the whole of it. Besides the
+    /// administrator only that learner and that teacher learn anything about the lesson.
+    /// </summary>
+    private async Task RequireLearnerOfLessonAsync(
+        SchedulingSnapshotRequest value,
+        Guid enrollmentId,
+        ProfileBinding? student,
+        ProfileBinding teacher,
+        SchoolMembership[] roles,
+        bool admin,
+        CancellationToken ct
+    )
+    {
+        var lesson = value.Request;
+        var enrollment = await enrollmentRepository.FindAsync(enrollmentId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        if (
+            student is null
+            || enrollment.StudentId != lesson.StudentId
+            || enrollment.CategoryCode != lesson.Category
+            || enrollment.Status != EnrollmentStatus.Active
+            || !SchoolRules.Covers(enrollment.StartedAt, enrollment.EndedAt, lesson.StartsAt, lesson.EndsAt)
+        )
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        var studentRoles = await membershipRepository.ListOfUserInRoleAsync(student.UserId, SchoolRole.Student, ct);
+        if (!studentRoles.Any(x => SchoolRules.Covers(x.StartedAt, x.EndedAt, lesson.StartsAt, lesson.EndsAt)))
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        if (
+            !admin
+            && !(value.ActorUserId == student.UserId && roles.Any(x => x.Role == SchoolRole.Student))
+            && !(value.ActorUserId == teacher.UserId && roles.Any(x => x.Role == SchoolRole.Teacher))
+        )
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+
+        if (value.Allocating)
+        {
+            await IdentityHolds.RequireNoneAsync(membershipReviewRepository, [enrollmentId], admin, ct);
+        }
+    }
+
+    /// <summary>The group is of the branch and the category of the lesson, and the teacher is assigned to it throughout.</summary>
+    private async Task<TrainingGroup> GroupOfLessonAsync(
+        SchedulingInput lesson,
+        Guid groupId,
+        Branch branch,
+        CancellationToken ct
+    )
+    {
+        var group = await trainingGroupRepository.FindAsync(groupId, ct)
+            ?? throw new NotFoundException(FailureReasons.NotFound);
+        if (
+            group.BranchId != branch.BranchId
+            || group.CategoryCode != lesson.Category
+            || !SchoolRules.Covers(group.StartedAt, group.EndedAt, lesson.StartsAt, lesson.EndsAt)
+        )
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        var assignments = await trainingGroupRepository.ListAssignmentsOfTeacherInGroupAsync(
+            groupId,
+            lesson.TeacherId,
+            ct
+        );
+        if (!assignments.Any(x => SchoolRules.Covers(x.AssignedAt, x.EndedAt, lesson.StartsAt, lesson.EndsAt)))
+        {
+            throw new ForbiddenException(FailureReasons.AccessDenied);
+        }
+
+        return group;
+    }
+
+    /// <summary>The learners of the current roster who are in the group, and enrolled, for the whole of the lesson.</summary>
+    private async Task<SchedulingParticipant[]> RosterOfLessonAsync(
+        SchedulingInput lesson,
+        TrainingGroup group,
+        CancellationToken ct
+    )
+    {
+        var roster = await trainingGroupRepository.ListRosterMembersAsync(group.GroupId, group.MembershipRevision, ct);
+        var participants = roster
+            .Where(x =>
+                SchoolRules.Covers(x.JoinedAt, x.LeftAt, lesson.StartsAt, lesson.EndsAt)
+                && SchoolRules.Covers(x.EnrollmentStartedAt, x.EnrollmentEndedAt, lesson.StartsAt, lesson.EndsAt)
+            )
+            .Select(x => new SchedulingParticipant(x.EnrollmentId, x.StudentId))
+            .ToArray();
+        if (participants.Length == 0 || participants.Select(x => x.StudentId).Distinct().Count() != participants.Length)
+        {
+            throw new ConflictException(FailureReasons.AmbiguousParticipant);
+        }
+
+        return participants;
+    }
+
+    /// <summary>
+    /// Every participant is an active user and a learner of the school for the whole of the lesson. Besides the
+    /// administrator only the teacher and the participants learn anything about the lesson.
+    /// </summary>
+    private async Task RequireParticipantsAsync(
+        SchedulingSnapshotRequest value,
+        SchedulingParticipant[] participants,
+        ProfileBinding teacher,
+        SchoolMembership[] roles,
+        bool admin,
+        CancellationToken ct
+    )
+    {
+        var lesson = value.Request;
+        var isParticipant = false;
+        foreach (var participant in participants)
+        {
+            var binding = await activity.BindingAsync("Student", participant.StudentId, ct);
+            if (!binding.Active)
+            {
+                throw new ForbiddenException(FailureReasons.AccessDenied);
+            }
+
+            await activity.RequireActiveAsync(binding.UserId, ct);
+            var studentRoles = await membershipRepository.ListOfUserInRoleAsync(binding.UserId, SchoolRole.Student, ct);
+            if (!studentRoles.Any(x => SchoolRules.Covers(x.StartedAt, x.EndedAt, lesson.StartsAt, lesson.EndsAt)))
+            {
+                throw new ForbiddenException(FailureReasons.AccessDenied);
+            }
+
+            if (binding.UserId == value.ActorUserId && roles.Any(x => x.Role == SchoolRole.Student))
+            {
+                isParticipant = true;
+            }
+        }
+
+        if (!admin && value.ActorUserId != teacher.UserId && !isParticipant)
+        {
+            throw new NotFoundException(FailureReasons.NotFound);
+        }
+
+        if (value.Allocating)
+        {
+            await IdentityHolds.RequireNoneAsync(
+                membershipReviewRepository,
+                participants.Select(x => x.EnrollmentId).ToArray(),
+                admin,
+                ct
+            );
+        }
+    }
+
+    /// <summary>Whether the teacher holds the assessor permission now and for the whole of the lesson.</summary>
+    private async Task<bool> IsAssessorAsync(
+        IReadOnlyList<SchoolMembership> teacherRoles,
+        SchedulingInput lesson,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var membershipIds = teacherRoles
+            .Where(x => SchoolRules.Effective(x, now))
+            .Select(x => x.MembershipId)
+            .ToArray();
+        var grants = await membershipRepository.ListGrantsOfPermissionAsync(membershipIds, Permission.Assessor, ct);
+        return grants.Any(x =>
+            InEffect(x, now) && SchoolRules.Covers(x.StartedAt, x.EndedAt, lesson.StartsAt, lesson.EndsAt)
         );
     }
 }

@@ -7,134 +7,38 @@ public sealed class LearningEventWriter(
     TimeProvider clock
 ) : ILearningEventWriter
 {
+    /// <summary>
+    /// The events of a change go to the outbox in the transaction that applies the change, so they are published
+    /// exactly when the change is. The enrollment event comes first, then the fact about a group or a membership,
+    /// then the notice that the rights LearningTracking relies on have changed.
+    /// </summary>
     public async Task QueueAsync(SchoolCoordination coordination, SchoolChangeRequest request, CancellationToken ct)
     {
-        var school = coordination.SchoolId;
         var now = clock.GetUtcNow();
         if (
             request.Kind is "CreateEnrollment" or "EndEnrollment"
             || request.Kind == "AcceptInvitation" && request.Status == "Student"
         )
         {
-            var id = request.Kind == "EndEnrollment" ? request.TargetId : coordination.ResultId;
-            var enrollment =
-                request.Kind == "EndEnrollment"
-                    ? await enrollmentRepository.FindAsync(id, ct)
-                        ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
-                    : new StudentEnrollment
-                    {
-                        EnrollmentId = id,
-                        SchoolId = school,
-                        StudentId = request.StudentId!.Value,
-                        CategoryCode = request.Category!,
-                        Revision = 1,
-                        Status = EnrollmentStatus.Active,
-                    };
-            object payload =
-                enrollment.Status == EnrollmentStatus.Active
-                    ? new
-                    {
-                        schoolId = school,
-                        enrollmentId = id,
-                        studentId = enrollment.StudentId,
-                        drivingLicenseCategory = enrollment.CategoryCode,
-                        startedAt = coordination.EffectiveFrom,
-                    }
-                : enrollment.Status == EnrollmentStatus.Completed
-                    ? new
-                    {
-                        schoolId = school,
-                        enrollmentId = id,
-                        completedAt = coordination.EffectiveFrom,
-                    }
-                : new
-                {
-                    schoolId = school,
-                    enrollmentId = id,
-                    endReason = enrollment.Status.ToString(),
-                    endedAt = coordination.EffectiveFrom,
-                };
-            learningOutboxRepository.Add(
-                new SchoolLearningOutbox
-                {
-                    Id = Guid.NewGuid(),
-                    SchoolId = school,
-                    AggregateId = id,
-                    AggregateVersion = enrollment.Revision,
-                    EventType =
-                        enrollment.Status == EnrollmentStatus.Active ? "StudentEnrollmentStarted"
-                        : enrollment.Status == EnrollmentStatus.Completed ? "StudentEnrollmentCompleted"
-                        : "StudentEnrollmentEnded",
-                    Payload = CoordinationWire.Save(payload),
-                    CorrelationId = coordination.OperationId.ToString("D"),
-                    OccurredAt = now,
-                    NextAttemptAt = now,
-                }
-            );
-        }
-        // Group and membership facts are published for subscribers that keep their own projections (AsyncAPI: school-management).
-        void Fact(string type, Guid aggregate, object payload) =>
-            learningOutboxRepository.Add(
-                new SchoolLearningOutbox
-                {
-                    Id = Guid.NewGuid(),
-                    SchoolId = school,
-                    AggregateId = aggregate,
-                    AggregateVersion = coordination.AfterRevision,
-                    EventType = type,
-                    Payload = CoordinationWire.Save(payload),
-                    CorrelationId = coordination.OperationId.ToString("D"),
-                    OccurredAt = now,
-                    NextAttemptAt = now,
-                }
-            );
-        if (request.Kind is "AssignGroup" or "RemoveGroup" && request.GroupId is Guid memberGroup)
-        {
-            Fact(
-                request.Kind == "AssignGroup" ? "StudentAssignedToGroup" : "StudentRemovedFromGroup",
-                memberGroup,
-                new
-                {
-                    schoolId = school,
-                    enrollmentId = request.TargetId,
-                    groupId = memberGroup,
-                    effectiveAt = coordination.EffectiveFrom,
-                }
-            );
+            await QueueEnrollmentEventAsync(coordination, request, now, ct);
         }
 
-        if (request.Kind == "AssignTeacher" && request.TeacherId is Guid assignedTeacher)
+        // Group and membership facts are published for subscribers that keep their own projections (AsyncAPI: school-management).
+        if (request.Kind is "AssignGroup" or "RemoveGroup" && request.GroupId is Guid groupId)
         {
-            Fact(
-                "TeacherAssignedToGroup",
-                request.TargetId,
-                new
-                {
-                    schoolId = school,
-                    groupId = request.TargetId,
-                    teacherId = assignedTeacher,
-                    assignedAt = coordination.EffectiveFrom,
-                }
-            );
+            QueueGroupEvent(coordination, request, groupId, now);
+        }
+
+        if (request.Kind == "AssignTeacher" && request.TeacherId is Guid teacherId)
+        {
+            QueueTeacherEvent(coordination, request, teacherId, now);
         }
 
         if (request.Kind == "EndMembership")
         {
-            var member = await membershipRepository.FindAsync(request.TargetId, ct)
-                ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
-            Fact(
-                "SchoolMembershipEnded",
-                member.MembershipId,
-                new
-                {
-                    schoolId = school,
-                    membershipId = member.MembershipId,
-                    userId = member.UserId,
-                    role = member.Role.ToString(),
-                    endedAt = coordination.EffectiveFrom,
-                }
-            );
+            await QueueMembershipEventAsync(coordination, request, now, ct);
         }
+
         if (
             request.Kind
             is "EndMembership"
@@ -147,28 +51,179 @@ public sealed class LearningEventWriter(
                 or "RemoveGroup"
         )
         {
-            learningOutboxRepository.Add(
-                new SchoolLearningOutbox
-                {
-                    Id = Guid.NewGuid(),
-                    SchoolId = school,
-                    AggregateId = school,
-                    AggregateVersion = coordination.AfterRevision,
-                    EventType = "SchoolLearningAuthorityChanged",
-                    Payload = CoordinationWire.Save(
-                        new
-                        {
-                            schoolId = school,
-                            schoolRevision = coordination.AfterRevision,
-                            changeKind = request.Kind,
-                            effectiveAt = coordination.EffectiveFrom,
-                        }
-                    ),
-                    CorrelationId = coordination.OperationId.ToString("D"),
-                    OccurredAt = now,
-                    NextAttemptAt = now,
-                }
-            );
+            QueueAuthorityChanged(coordination, request, now);
         }
+    }
+
+    /// <summary>
+    /// An enrollment that starts is described from the command, because its row is not saved yet; one that ends is
+    /// read, already in the status the change gave it.
+    /// </summary>
+    private async Task QueueEnrollmentEventAsync(
+        SchoolCoordination coordination,
+        SchoolChangeRequest request,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var school = coordination.SchoolId;
+        var id = request.Kind == "EndEnrollment" ? request.TargetId : coordination.ResultId;
+        var enrollment =
+            request.Kind == "EndEnrollment"
+                ? await enrollmentRepository.FindAsync(id, ct)
+                    ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable)
+                : new StudentEnrollment
+                {
+                    EnrollmentId = id,
+                    SchoolId = school,
+                    StudentId = request.StudentId!.Value,
+                    CategoryCode = request.Category!,
+                    Revision = 1,
+                    Status = EnrollmentStatus.Active,
+                };
+        object payload =
+            enrollment.Status == EnrollmentStatus.Active
+                ? new
+                {
+                    schoolId = school,
+                    enrollmentId = id,
+                    studentId = enrollment.StudentId,
+                    drivingLicenseCategory = enrollment.CategoryCode,
+                    startedAt = coordination.EffectiveFrom,
+                }
+            : enrollment.Status == EnrollmentStatus.Completed
+                ? new
+                {
+                    schoolId = school,
+                    enrollmentId = id,
+                    completedAt = coordination.EffectiveFrom,
+                }
+            : new
+            {
+                schoolId = school,
+                enrollmentId = id,
+                endReason = enrollment.Status.ToString(),
+                endedAt = coordination.EffectiveFrom,
+            };
+        var type =
+            enrollment.Status == EnrollmentStatus.Active ? "StudentEnrollmentStarted"
+            : enrollment.Status == EnrollmentStatus.Completed ? "StudentEnrollmentCompleted"
+            : "StudentEnrollmentEnded";
+        Queue(coordination, type, id, enrollment.Revision, payload, now);
+    }
+
+    private void QueueGroupEvent(
+        SchoolCoordination coordination,
+        SchoolChangeRequest request,
+        Guid groupId,
+        DateTimeOffset now
+    )
+    {
+        Queue(
+            coordination,
+            request.Kind == "AssignGroup" ? "StudentAssignedToGroup" : "StudentRemovedFromGroup",
+            groupId,
+            coordination.AfterRevision,
+            new
+            {
+                schoolId = coordination.SchoolId,
+                enrollmentId = request.TargetId,
+                groupId,
+                effectiveAt = coordination.EffectiveFrom,
+            },
+            now
+        );
+    }
+
+    private void QueueTeacherEvent(
+        SchoolCoordination coordination,
+        SchoolChangeRequest request,
+        Guid teacherId,
+        DateTimeOffset now
+    )
+    {
+        Queue(
+            coordination,
+            "TeacherAssignedToGroup",
+            request.TargetId,
+            coordination.AfterRevision,
+            new
+            {
+                schoolId = coordination.SchoolId,
+                groupId = request.TargetId,
+                teacherId,
+                assignedAt = coordination.EffectiveFrom,
+            },
+            now
+        );
+    }
+
+    private async Task QueueMembershipEventAsync(
+        SchoolCoordination coordination,
+        SchoolChangeRequest request,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var membership = await membershipRepository.FindAsync(request.TargetId, ct)
+            ?? throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
+        Queue(
+            coordination,
+            "SchoolMembershipEnded",
+            membership.MembershipId,
+            coordination.AfterRevision,
+            new
+            {
+                schoolId = coordination.SchoolId,
+                membershipId = membership.MembershipId,
+                userId = membership.UserId,
+                role = membership.Role.ToString(),
+                endedAt = coordination.EffectiveFrom,
+            },
+            now
+        );
+    }
+
+    private void QueueAuthorityChanged(SchoolCoordination coordination, SchoolChangeRequest request, DateTimeOffset now)
+    {
+        Queue(
+            coordination,
+            "SchoolLearningAuthorityChanged",
+            coordination.SchoolId,
+            coordination.AfterRevision,
+            new
+            {
+                schoolId = coordination.SchoolId,
+                schoolRevision = coordination.AfterRevision,
+                changeKind = request.Kind,
+                effectiveAt = coordination.EffectiveFrom,
+            },
+            now
+        );
+    }
+
+    private void Queue(
+        SchoolCoordination coordination,
+        string type,
+        Guid aggregateId,
+        long aggregateVersion,
+        object payload,
+        DateTimeOffset now
+    )
+    {
+        learningOutboxRepository.Add(
+            new SchoolLearningOutbox
+            {
+                Id = Guid.NewGuid(),
+                SchoolId = coordination.SchoolId,
+                AggregateId = aggregateId,
+                AggregateVersion = aggregateVersion,
+                EventType = type,
+                Payload = CoordinationWire.Save(payload),
+                CorrelationId = coordination.OperationId.ToString("D"),
+                OccurredAt = now,
+                NextAttemptAt = now,
+            }
+        );
     }
 }
