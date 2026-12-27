@@ -15,7 +15,7 @@ public sealed class MembershipReviewTests : BusinessFixture
         var enrollment = Enroll();
         Activity.Profiles = new(Target, "Inactive", 2, Student, Teacher, null);
         var message = Event(Target);
-        var outcome = await Service.ConsumeUserDeactivatedAsync(message, default);
+        var outcome = await Deactivation.ConsumeUserDeactivatedAsync(message, default);
         var reviews = Store.Rows.OfType<MembershipReview>().OrderBy(x => x.TargetKind).ToArray();
         Assert.Multiple(() =>
         {
@@ -32,7 +32,7 @@ public sealed class MembershipReviewTests : BusinessFixture
             );
             Assert.That(
                 reviews.All(x =>
-                    x.ReasonCode == SchoolService.DeactivationReason
+                    x.ReasonCode == MembershipReviewReasons.MemberDeactivated
                     && x.SubjectUserId == Target
                     && x.RaisedAt == Clock.Now
                 ),
@@ -47,11 +47,17 @@ public sealed class MembershipReviewTests : BusinessFixture
             );
             Assert.That(Store.Rows.OfType<StudentEnrollment>().Single().Status, Is.EqualTo(EnrollmentStatus.Active));
         });
-        Assert.That(await Service.ConsumeUserDeactivatedAsync(message, default), Is.EqualTo(outcome));
+        Assert.That(await Deactivation.ConsumeUserDeactivatedAsync(message, default), Is.EqualTo(outcome));
         Assert.That(Store.Rows.OfType<MembershipReview>().Count(), Is.EqualTo(2));
         Error(
             async () =>
-                await Service.ConsumeUserDeactivatedAsync(message with { Fingerprint = new string('b', 64) }, default),
+                await Deactivation.ConsumeUserDeactivatedAsync(
+                    message with
+                    {
+                        Fingerprint = new string('b', 64),
+                    },
+                    default
+                ),
             "EVENT_ID_REUSED"
         );
     }
@@ -66,7 +72,7 @@ public sealed class MembershipReviewTests : BusinessFixture
         Activity.Profiles = new(Target, "Inactive", 2, Student, null, null);
         var message = Event(Target);
         Assert.That(
-            await Service.ConsumeUserDeactivatedAsync(message, default),
+            await Deactivation.ConsumeUserDeactivatedAsync(message, default),
             Is.EqualTo(new DeactivationOutcome("ReviewsRaised", 2))
         );
         Assert.That(
@@ -74,7 +80,7 @@ public sealed class MembershipReviewTests : BusinessFixture
             Is.EqualTo(new[] { ("Enrollment", enrollment.EnrollmentId), ("Membership", enrollment.EnrollmentId) })
         );
         Store.Rows.RemoveAll(x => x is SchoolIntegrationInbox);
-        Assert.That((await Service.ConsumeUserDeactivatedAsync(message, default)).ReviewsRaised, Is.Zero);
+        Assert.That((await Deactivation.ConsumeUserDeactivatedAsync(message, default)).ReviewsRaised, Is.Zero);
         Assert.That(Store.Rows.OfType<MembershipReview>().Count(), Is.EqualTo(2));
     }
 
@@ -83,20 +89,21 @@ public sealed class MembershipReviewTests : BusinessFixture
     {
         Activity.Profiles = new(Target, "Active", 2, null, null, null);
         Assert.That(
-            (await Service.ConsumeUserDeactivatedAsync(Event(Target), default)).Outcome,
+            (await Deactivation.ConsumeUserDeactivatedAsync(Event(Target), default)).Outcome,
             Is.EqualTo("UserActive")
         );
         Activity.Profiles = new(Target, "Inactive", 2, null, null, null);
         Assert.That(
-            (await Service.ConsumeUserDeactivatedAsync(Event(Target), default)).Outcome,
+            (await Deactivation.ConsumeUserDeactivatedAsync(Event(Target), default)).Outcome,
             Is.EqualTo("NoActiveRelationships")
         );
         Error(
-            async () => await Service.ConsumeUserDeactivatedAsync(Event(Target, revision: 3), default),
+            async () => await Deactivation.ConsumeUserDeactivatedAsync(Event(Target, revision: 3), default),
             "DEPENDENCY_UNAVAILABLE"
         );
         Error(
-            async () => await Service.ConsumeUserDeactivatedAsync(Event(Target) with { Fingerprint = "x" }, default),
+            async () =>
+                await Deactivation.ConsumeUserDeactivatedAsync(Event(Target) with { Fingerprint = "x" }, default),
             "VALIDATION_FAILED"
         );
         Assert.That(Store.Rows.OfType<MembershipReview>(), Is.Empty);
@@ -107,10 +114,10 @@ public sealed class MembershipReviewTests : BusinessFixture
     {
         Member(Target, SchoolRole.Teacher);
         Activity.Profiles = new(Target, "Inactive", 2, null, Teacher, null);
-        await Service.ConsumeUserDeactivatedAsync(Event(Target), default);
-        var open = await Service.MembershipReviewsAsync(School, false, Admin, default);
+        await Deactivation.ConsumeUserDeactivatedAsync(Event(Target), default);
+        var open = await Reviews.MembershipReviewsAsync(School, false, Admin, default);
         Assert.That(open, Has.Count.EqualTo(1));
-        var resolved = await Service.ResolveMembershipReviewAsync(
+        var resolved = await Reviews.ResolveMembershipReviewAsync(
             School,
             open[0].ReviewId,
             new(" Membership ended after review "),
@@ -124,7 +131,7 @@ public sealed class MembershipReviewTests : BusinessFixture
             Assert.That(resolved.ResolvedAt, Is.EqualTo(Clock.Now));
         });
         Assert.That(
-            await Service.ResolveMembershipReviewAsync(
+            await Reviews.ResolveMembershipReviewAsync(
                 School,
                 open[0].ReviewId,
                 new("Membership ended after review"),
@@ -135,22 +142,22 @@ public sealed class MembershipReviewTests : BusinessFixture
         );
         Error(
             async () =>
-                await Service.ResolveMembershipReviewAsync(School, open[0].ReviewId, new("Different"), Admin, default),
+                await Reviews.ResolveMembershipReviewAsync(School, open[0].ReviewId, new("Different"), Admin, default),
             "REVIEW_ALREADY_RESOLVED"
         );
         Error(
-            async () => await Service.ResolveMembershipReviewAsync(School, open[0].ReviewId, new(" "), Admin, default),
+            async () => await Reviews.ResolveMembershipReviewAsync(School, open[0].ReviewId, new(" "), Admin, default),
             "VALIDATION_FAILED"
         );
         Error(
-            async () => await Service.ResolveMembershipReviewAsync(School, Guid.NewGuid(), new("x"), Admin, default),
+            async () => await Reviews.ResolveMembershipReviewAsync(School, Guid.NewGuid(), new("x"), Admin, default),
             "NOT_FOUND"
         );
-        Assert.That(await Service.MembershipReviewsAsync(School, false, Admin, default), Is.Empty);
-        Assert.That(await Service.MembershipReviewsAsync(School, true, Admin, default), Has.Count.EqualTo(1));
+        Assert.That(await Reviews.MembershipReviewsAsync(School, false, Admin, default), Is.Empty);
+        Assert.That(await Reviews.MembershipReviewsAsync(School, true, Admin, default), Has.Count.EqualTo(1));
         var teacher = Other;
         Member(teacher, SchoolRole.Teacher);
-        Error(async () => await Service.MembershipReviewsAsync(School, false, Actor(teacher), default), "NOT_FOUND");
+        Error(async () => await Reviews.MembershipReviewsAsync(School, false, Actor(teacher), default), "NOT_FOUND");
     }
 
     private static (string Id, BinaryData Body) Envelope(

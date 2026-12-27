@@ -4,14 +4,19 @@ namespace Vairas.SchoolManagement.Tests;
 public sealed class SchedulingCoordinationTests : BusinessFixture
 {
     private MemoryScheduling Client = null!;
-    private SchoolSchedulingService Coordinator = null!;
+    private SchoolChangeService Changes => Store.Create<SchoolChangeService>(Activity, Access, Client, Clock);
+    private SchoolChangeCoordinator Coordination =>
+        Store.Create<SchoolChangeCoordinator>(Activity, Access, Client, Clock);
+    private SchedulingAuthorityService SchedulingAuthority =>
+        Store.Create<SchedulingAuthorityService>(Activity, Access, Client, Clock);
+    private SchedulingReferenceService References =>
+        Store.Create<SchedulingReferenceService>(Activity, Access, Client, Clock);
 
     [SetUp]
     public void Configure()
     {
         Client = new();
         Access.PlatformOperatorUserIds = [AdminUser];
-        Coordinator = Store.Create<SchoolSchedulingService>(Activity, Access, Client, Clock);
     }
 
     [Test]
@@ -24,7 +29,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         foreach (var actor in new[] { Actor(Other), Actor(Target) })
         {
             var assign = Business.ThrowsBusinessAsync(async () =>
-                await Coordinator.ChangeAsync(
+                await Changes.ChangeAsync(
                     School,
                     Guid.NewGuid(),
                     new("AssignGroup", Enrollment, 1, GroupId: Guid.NewGuid(), ProgramVersionId: Guid.NewGuid()),
@@ -34,7 +39,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
             );
             Assert.That((assign.HttpStatus(), assign.Reason.Code), Is.EqualTo((404, "NOT_FOUND")));
             var enrol = Business.ThrowsBusinessAsync(async () =>
-                await Coordinator.ChangeAsync(
+                await Changes.ChangeAsync(
                     School,
                     Guid.NewGuid(),
                     new("CreateEnrollment", Guid.NewGuid(), StudentId: Guid.NewGuid(), Category: "B"),
@@ -55,14 +60,14 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         var ended = Member(Target, SchoolRole.Teacher);
         ended.EndedAt = Clock.Now.AddHours(-1);
         Activity.Bindings[Teacher] = new("Teacher", Teacher, Target, true);
-        var result = await Coordinator.PlanningReferencesAsync(new(School, AdminUser, [], [], [Teacher]), default);
+        var result = await References.PlanningReferencesAsync(new(School, AdminUser, [], [], [Teacher]), default);
         Assert.That((result.Allowed, result.IneligibleTeacherIds), Is.EqualTo((true, new[] { Teacher })));
         var stranger = Guid.NewGuid();
         Activity.Bindings[stranger] = new("Teacher", stranger, Other, true);
         Assert.That(
             Business
                 .ThrowsBusinessAsync(async () =>
-                    await Coordinator.PlanningReferencesAsync(new(School, AdminUser, [], [], [stranger]), default)
+                    await References.PlanningReferencesAsync(new(School, AdminUser, [], [], [stranger]), default)
                 )
                 .HttpStatus(),
             Is.EqualTo(403)
@@ -76,7 +81,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         // (its refusal would otherwise surface as a different outcome).
         Client.ProgrammeRefusal = "PROGRAMME_NOT_APPLICABLE";
         var error = Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(
+            await Changes.ChangeAsync(
                 School,
                 Guid.NewGuid(),
                 new("AssignGroup", Enrollment, 1, GroupId: Guid.NewGuid(), ProgramVersionId: Guid.NewGuid()),
@@ -94,34 +99,32 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         var operation = Guid.NewGuid();
         var command = new SchoolChangeRequest("CreateEnrollment", School, StudentId: Student, Category: "B");
         Client.FailFinish = true;
-        Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(School, operation, command, Admin, default)
-        );
-        var pending = await Coordinator.OutcomeAsync(School, operation, Admin, default);
+        Business.ThrowsBusinessAsync(async () => await Changes.ChangeAsync(School, operation, command, Admin, default));
+        var pending = await Changes.OutcomeAsync(School, operation, Admin, default);
         Assert.That(pending.State, Is.EqualTo("LocalApplied"));
-        Business.ThrowsBusinessAsync(async () => await Coordinator.AccessAsync(School, AdminUser, default));
+        Business.ThrowsBusinessAsync(async () => await SchedulingAuthority.AccessAsync(School, AdminUser, default));
         Client.FailFinish = false;
-        var result = await Coordinator.ResumeAsync(School, operation, default);
+        var result = await Coordination.ResumeAsync(School, operation, default);
         Assert.That(result.State, Is.EqualTo("Committed"));
         Assert.That(
-            (await Coordinator.ChangeAsync(School, operation, command, Admin, default)).ResultId,
+            (await Changes.ChangeAsync(School, operation, command, Admin, default)).ResultId,
             Is.EqualTo(result.ResultId)
         );
         Assert.That(Store.Rows.OfType<StudentEnrollment>().Count(), Is.EqualTo(1));
-        Assert.That((await Coordinator.DecisionAsync(School, operation, default)).LocalApplied, Is.True);
+        Assert.That((await Changes.DecisionAsync(School, operation, default)).LocalApplied, Is.True);
     }
 
     [Test]
     public async Task First_administrator_invitation_uses_durable_activation()
     {
-        var issued = await Service.IssueAsync(
+        var issued = await Invitations.IssueAsync(
             School,
             Guid.NewGuid(),
             new(Target, SchoolRole.Administrator),
             Admin,
             default
         );
-        var accepted = await Coordinator.ChangeAsync(
+        var accepted = await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("AcceptInvitation", issued.Resource.InvitationId, 1),
@@ -140,9 +143,9 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
     {
         // Found by the live acceptance run: accepting with the key that issued the invitation produced HTTP 500.
         var key = Guid.NewGuid();
-        var issued = await Service.IssueAsync(School, key, new(Target, SchoolRole.Administrator), Admin, default);
+        var issued = await Invitations.IssueAsync(School, key, new(Target, SchoolRole.Administrator), Admin, default);
         var error = Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(
+            await Changes.ChangeAsync(
                 School,
                 key,
                 new("AcceptInvitation", issued.Resource.InvitationId, 1),
@@ -155,7 +158,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Assert.That(Store.Rows.OfType<SchoolMembership>().Any(x => x.UserId == Target), Is.False);
         Assert.That(
             (
-                await Coordinator.ChangeAsync(
+                await Changes.ChangeAsync(
                     School,
                     Guid.NewGuid(),
                     new("AcceptInvitation", issued.Resource.InvitationId, 1),
@@ -172,26 +175,26 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
     {
         var membership = Store.Rows.OfType<SchoolMembership>().Single(x => x.UserId == AdminUser);
         var op = Guid.NewGuid();
-        var grant = await Coordinator.ChangeAsync(
+        var grant = await Changes.ChangeAsync(
             School,
             op,
             new("GrantPermission", membership.MembershipId, Permission: "SchoolRuleOwner"),
             Admin,
             default
         );
-        Assert.That((await Coordinator.AccessAsync(School, AdminUser, default)).RuleOwner, Is.True);
-        await Coordinator.ChangeAsync(
+        Assert.That((await SchedulingAuthority.AccessAsync(School, AdminUser, default)).RuleOwner, Is.True);
+        await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("RevokePermission", grant.ResultId, Reason: "Revoked"),
             Admin,
             default
         );
-        Assert.That((await Coordinator.AccessAsync(School, AdminUser, default)).RuleOwner, Is.False);
+        Assert.That((await SchedulingAuthority.AccessAsync(School, AdminUser, default)).RuleOwner, Is.False);
         var teacher = Member(Target, SchoolRole.Teacher);
         Access.PlatformOperatorUserIds = [];
         Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(
+            await Changes.ChangeAsync(
                 School,
                 Guid.NewGuid(),
                 new("GrantPermission", teacher.MembershipId, Permission: "Assessor"),
@@ -207,7 +210,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         // The database allows one grant of a permission at a time. The service says so itself, so the change never
         // reaches Scheduling and no coordination is left waiting.
         var membership = Store.Rows.OfType<SchoolMembership>().Single(x => x.UserId == AdminUser);
-        await Coordinator.ChangeAsync(
+        await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("GrantPermission", membership.MembershipId, Permission: "SchoolRuleOwner"),
@@ -217,7 +220,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         var recorded = Store.Rows.OfType<SchoolCoordination>().Count();
 
         var refused = Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(
+            await Changes.ChangeAsync(
                 School,
                 Guid.NewGuid(),
                 new("GrantPermission", membership.MembershipId, Permission: "SchoolRuleOwner"),
@@ -235,7 +238,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
     public async Task Group_changes_prepare_complete_rosters_and_preserve_historical_revisions()
     {
         Activity.Bindings[Student] = new("Student", Student, Target, true);
-        var enrollment = await Coordinator.ChangeAsync(
+        var enrollment = await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("CreateEnrollment", School, StudentId: Student, Category: "B"),
@@ -283,7 +286,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 1
             ),
         ];
-        await Coordinator.ChangeAsync(
+        await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("AssignGroup", enrollment.ResultId, 1, GroupId: Group, ProgramVersionId: Guid.NewGuid()),
@@ -303,7 +306,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         );
         // Removal when no future lessons remain still writes a new retained empty basis.
         Client.Impacts = [];
-        await Coordinator.ChangeAsync(
+        await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("RemoveGroup", enrollment.ResultId, 2, GroupId: Group),
@@ -359,13 +362,13 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
             Student,
             Guid.NewGuid()
         );
-        var result = await Coordinator.SnapshotAsync(new(input, AdminUser), default);
+        var result = await SchedulingAuthority.SnapshotAsync(new(input, AdminUser), default);
         Assert.That(result.StudentId, Is.EqualTo(Student));
         Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.SnapshotAsync(new(input with { StudentId = Guid.NewGuid() }, AdminUser), default)
+            await SchedulingAuthority.SnapshotAsync(new(input with { StudentId = Guid.NewGuid() }, AdminUser), default)
         );
         Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.SnapshotAsync(new(input with { Category = "C" }, AdminUser), default)
+            await SchedulingAuthority.SnapshotAsync(new(input with { Category = "C" }, AdminUser), default)
         );
     }
 
@@ -415,12 +418,12 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Assert.That(
             Business
                 .ThrowsBusinessAsync(async () =>
-                    await Service.RaiseIdentityHoldAsync(School, Enrollment, new("ANYTHING"), operation, Admin, default)
+                    await Reviews.RaiseIdentityHoldAsync(School, Enrollment, new("ANYTHING"), operation, Admin, default)
                 )
                 .Reason.Code,
             Is.EqualTo("VALIDATION_FAILED")
         );
-        var hold = await Service.RaiseIdentityHoldAsync(
+        var hold = await Reviews.RaiseIdentityHoldAsync(
             School,
             Enrollment,
             new("IDENTITY_DUPLICATE_SUSPECTED"),
@@ -433,7 +436,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
             Is.EqualTo(("Enrollment", Enrollment, Other, (DateTimeOffset?)null))
         );
         Assert.That(
-            await Service.RaiseIdentityHoldAsync(
+            await Reviews.RaiseIdentityHoldAsync(
                 School,
                 Enrollment,
                 new("IDENTITY_DUPLICATE_SUSPECTED"),
@@ -447,7 +450,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Assert.That(
             Business
                 .ThrowsBusinessAsync(async () =>
-                    await Service.RaiseIdentityHoldAsync(
+                    await Reviews.RaiseIdentityHoldAsync(
                         School,
                         Enrollment,
                         new("IDENTITY_UNVERIFIED"),
@@ -460,37 +463,42 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
             Is.EqualTo("IDENTITY_HOLD_EXISTS")
         );
         var blocked = Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.SnapshotAsync(new(input, AdminUser), default)
+            await SchedulingAuthority.SnapshotAsync(new(input, AdminUser), default)
         );
         Assert.That((blocked.HttpStatus(), blocked.Reason.Code), Is.EqualTo((409, "IDENTITY_UNRESOLVED")));
         // The hold stops new allocations only: an existing lesson is still read and completed, and only the administrator is told why.
         Assert.That(
-            (await Coordinator.SnapshotAsync(new(input, AdminUser, false), default)).StudentId,
+            (await SchedulingAuthority.SnapshotAsync(new(input, AdminUser, false), default)).StudentId,
             Is.EqualTo(Student)
         );
         Assert.That(
-            (await Coordinator.SnapshotAsync(new(input, Other, false), default)).StudentId,
+            (await SchedulingAuthority.SnapshotAsync(new(input, Other, false), default)).StudentId,
             Is.EqualTo(Student)
         );
         Assert.That(
             Business
-                .ThrowsBusinessAsync(async () => await Coordinator.SnapshotAsync(new(input, Other), default))
+                .ThrowsBusinessAsync(async () => await SchedulingAuthority.SnapshotAsync(new(input, Other), default))
                 .HttpStatus(),
             Is.EqualTo(403)
         );
-        await Service.ResolveMembershipReviewAsync(
+        await Reviews.ResolveMembershipReviewAsync(
             School,
             hold.ReviewId,
             new("Identity checked against the passport; one person."),
             Admin,
             default
         );
-        Assert.That((await Coordinator.SnapshotAsync(new(input, AdminUser), default)).StudentId, Is.EqualTo(Student));
+        Assert.That(
+            (await SchedulingAuthority.SnapshotAsync(new(input, AdminUser), default)).StudentId,
+            Is.EqualTo(Student)
+        );
         // A learner profile bound to no active account is itself an unresolved identity.
         Activity.Bindings[Student] = new("Student", Student, Other, false);
         Assert.That(
             Business
-                .ThrowsBusinessAsync(async () => await Coordinator.SnapshotAsync(new(input, AdminUser), default))
+                .ThrowsBusinessAsync(async () =>
+                    await SchedulingAuthority.SnapshotAsync(new(input, AdminUser), default)
+                )
                 .Reason.Code,
             Is.EqualTo("IDENTITY_UNRESOLVED")
         );
@@ -503,7 +511,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Activity.Bindings[Student] = new("Student", Student, Target, true);
         var operation = Guid.NewGuid();
         Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(
+            await Changes.ChangeAsync(
                 School,
                 operation,
                 new("CreateEnrollment", School, StudentId: Student, Category: "B"),
@@ -512,7 +520,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
             )
         );
         Assert.That(Store.Rows.OfType<StudentEnrollment>(), Is.Empty);
-        Assert.That((await Coordinator.OutcomeAsync(School, operation, Admin, default)).State, Is.EqualTo("Aborted"));
+        Assert.That((await Changes.OutcomeAsync(School, operation, Admin, default)).State, Is.EqualTo("Aborted"));
     }
 
     [Test]
@@ -522,7 +530,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Client.FailPrepare = true;
         var operation = Guid.NewGuid();
         Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.ChangeAsync(
+            await Changes.ChangeAsync(
                 School,
                 operation,
                 new("CreateEnrollment", School, StudentId: Student, Category: "B"),
@@ -532,15 +540,12 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         );
         Client.FailFinish = true;
         Business.ThrowsBusinessAsync(async () =>
-            await Coordinator.AbortAsync(School, operation, "Operator verified no local commit", Admin, default)
+            await Coordination.AbortAsync(School, operation, "Operator verified no local commit", Admin, default)
         );
-        Assert.That(
-            (await Coordinator.OutcomeAsync(School, operation, Admin, default)).State,
-            Is.EqualTo("AbortPending")
-        );
-        Assert.That((await Coordinator.DecisionAsync(School, operation, default)).State, Is.EqualTo("Aborted"));
+        Assert.That((await Changes.OutcomeAsync(School, operation, Admin, default)).State, Is.EqualTo("AbortPending"));
+        Assert.That((await Changes.DecisionAsync(School, operation, default)).State, Is.EqualTo("Aborted"));
         Client.FailFinish = false;
-        var result = await Coordinator.ResumeAsync(School, operation, default);
+        var result = await Coordination.ResumeAsync(School, operation, default);
         Assert.That(result.State, Is.EqualTo("Aborted"));
         Assert.That(result.SchoolRevision, Is.EqualTo(1));
         Assert.That(Store.Rows.OfType<StudentEnrollment>(), Is.Empty);
@@ -618,7 +623,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 command = new(kind, target, 1, Status: "Inactive");
                 break;
         }
-        var result = await Coordinator.ChangeAsync(School, Guid.NewGuid(), command, Admin, default);
+        var result = await Changes.ChangeAsync(School, Guid.NewGuid(), command, Admin, default);
         Assert.That(result.State, Is.EqualTo("Committed"));
         Assert.That(Store.Rows.OfType<School>().Single().Revision, Is.EqualTo(2));
         // The documented integration facts are queued with the change, in the same transaction.

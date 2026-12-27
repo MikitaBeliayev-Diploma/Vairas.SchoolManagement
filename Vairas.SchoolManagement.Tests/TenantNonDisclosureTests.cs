@@ -8,9 +8,9 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
     public void Inaccessible_school_has_same_not_found_as_absent_school(SchoolStatus status)
     {
         Store.Rows.OfType<School>().Single().Status = status;
-        var foreign = Error(async () => await Service.GetSchoolAsync(School, Actor(Other), default), "NOT_FOUND");
+        var foreign = Error(async () => await Schools.GetSchoolAsync(School, Actor(Other), default), "NOT_FOUND");
         var absent = Error(
-            async () => await Service.GetSchoolAsync(Guid.NewGuid(), Actor(Other), default),
+            async () => await Schools.GetSchoolAsync(Guid.NewGuid(), Actor(Other), default),
             "NOT_FOUND"
         );
         Assert.That(foreign.HttpStatus(), Is.EqualTo(absent.HttpStatus()));
@@ -23,10 +23,10 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
         Error(
             async () =>
-                await Service.RenameSchoolAsync(School, Guid.NewGuid(), new(1, "Renamed"), Actor(Target), default),
+                await Schools.RenameSchoolAsync(School, Guid.NewGuid(), new(1, "Renamed"), Actor(Target), default),
             "NOT_FOUND"
         );
-        Error(async () => await Service.GetSchoolAsync(School, Admin, default), "ACCESS_DENIED");
+        Error(async () => await Schools.GetSchoolAsync(School, Admin, default), "ACCESS_DENIED");
     }
 
     [TestCase(SchoolStatus.Active)]
@@ -35,8 +35,8 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
     {
         await Issue(); // An invitation for a different target must not disclose the school.
         Store.Rows.OfType<School>().Single().Status = status;
-        var foreign = await Service.MyInvitationsAsync(School, 10, null, Actor(Other), default);
-        var absent = await Service.MyInvitationsAsync(Guid.NewGuid(), 10, null, Actor(Other), default);
+        var foreign = await Invitations.MyInvitationsAsync(School, 10, null, Actor(Other), default);
+        var absent = await Invitations.MyInvitationsAsync(Guid.NewGuid(), 10, null, Actor(Other), default);
         Assert.Multiple(() =>
         {
             Assert.That(foreign.Items, Is.Empty);
@@ -51,11 +51,11 @@ public sealed class TenantNonDisclosureTests : BusinessFixture
     {
         var issued = await Issue();
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
-        var page = await Service.MyInvitationsAsync(School, 10, null, Actor(Target), default);
+        var page = await Invitations.MyInvitationsAsync(School, 10, null, Actor(Target), default);
         Assert.That(page.Items.Select(x => x.InvitationId), Is.EqualTo(new[] { issued.Resource.InvitationId }));
         var missing = Error(
             async () =>
-                await Service.InvitationAsync(Guid.NewGuid(), issued.Resource.InvitationId, Actor(Target), default),
+                await Invitations.InvitationAsync(Guid.NewGuid(), issued.Resource.InvitationId, Actor(Target), default),
             "NOT_FOUND"
         );
         Assert.That(missing.HttpStatus(), Is.EqualTo(404));

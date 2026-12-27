@@ -120,7 +120,7 @@ public sealed class SchoolInboxWorker(
                 var message = Decode(args.Message.MessageId, args.Message.Subject, args.Message.Body);
                 using var scope = scopes.CreateScope();
                 var outcome = await scope
-                    .ServiceProvider.GetRequiredService<IMembershipReviewService>()
+                    .ServiceProvider.GetRequiredService<IUserDeactivationService>()
                     .ConsumeUserDeactivatedAsync(message, args.CancellationToken);
                 logger.LogInformation(
                     "UserDeactivated {EventId} processed: {Outcome}, {Reviews} review(s)",

@@ -6,12 +6,12 @@ public sealed class WorkspaceDiscoveryTests : BusinessFixture
     [Test]
     public async Task Discovery_requires_effective_membership_and_returns_school_local_roles()
     {
-        var own = await Service.WorkspacesAsync(Admin, default);
+        var own = await Schools.WorkspacesAsync(Admin, default);
         Assert.That(own.Single().SchoolId, Is.EqualTo(School));
         Assert.That(own.Single().Roles, Contains.Item("Administrator"));
-        Assert.That(await Service.WorkspacesAsync(Actor(Other), default), Is.Empty);
+        Assert.That(await Schools.WorkspacesAsync(Actor(Other), default), Is.Empty);
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
-        Assert.That(await Service.WorkspacesAsync(Admin, default), Is.Empty);
+        Assert.That(await Schools.WorkspacesAsync(Admin, default), Is.Empty);
     }
 
     [Test]
@@ -22,6 +22,6 @@ public sealed class WorkspaceDiscoveryTests : BusinessFixture
             row.EndedAt = Clock.Now;
         }
 
-        Assert.That(await Service.WorkspacesAsync(Admin, default), Is.Empty);
+        Assert.That(await Schools.WorkspacesAsync(Admin, default), Is.Empty);
     }
 }

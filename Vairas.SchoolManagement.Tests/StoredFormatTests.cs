@@ -9,14 +9,19 @@ namespace Vairas.SchoolManagement.Tests;
 public sealed class StoredFormatTests : BusinessFixture
 {
     private MemoryScheduling Client = null!;
-    private SchoolSchedulingService Coordinator = null!;
+    private SchoolChangeService Changes => Store.Create<SchoolChangeService>(Activity, Access, Client, Clock);
+    private SchoolChangeCoordinator Coordination =>
+        Store.Create<SchoolChangeCoordinator>(Activity, Access, Client, Clock);
+    private SchedulingAuthorityService SchedulingAuthority =>
+        Store.Create<SchedulingAuthorityService>(Activity, Access, Client, Clock);
+    private SchedulingReferenceService References =>
+        Store.Create<SchedulingReferenceService>(Activity, Access, Client, Clock);
 
     [SetUp]
     public void Configure()
     {
         Client = new();
         Access.PlatformOperatorUserIds = [AdminUser];
-        Coordinator = Store.Create<SchoolSchedulingService>(Activity, Access, Client, Clock);
     }
 
     private static string Hash(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
@@ -34,7 +39,7 @@ public sealed class StoredFormatTests : BusinessFixture
     public async Task Renaming_the_school_is_fingerprinted_by_the_expected_revision_and_the_trimmed_name()
     {
         var operation = Guid.NewGuid();
-        await Service.RenameSchoolAsync(School, operation, new(1, " New "), Admin, default);
+        await Schools.RenameSchoolAsync(School, operation, new(1, " New "), Admin, default);
         Assert.That(
             Fingerprint(operation),
             Is.EqualTo(Hash(Command("RenameSchool", $"\"{School}\"", """{"ExpectedRevision":1,"Name":"New"}""")))
@@ -45,7 +50,7 @@ public sealed class StoredFormatTests : BusinessFixture
     public async Task Saving_a_branch_is_fingerprinted_by_the_normalised_request_and_the_expected_revision()
     {
         var create = Guid.NewGuid();
-        var created = await Service.SaveBranchAsync(
+        var created = await Branches.SaveBranchAsync(
             School,
             null,
             create,
@@ -61,7 +66,7 @@ public sealed class StoredFormatTests : BusinessFixture
         );
         var update = Guid.NewGuid();
         var branch = created.Resource.BranchId;
-        await Service.SaveBranchAsync(School, branch, update, new("Main", CountryCode: "LT"), 1, Admin, default);
+        await Branches.SaveBranchAsync(School, branch, update, new("Main", CountryCode: "LT"), 1, Admin, default);
         Assert.That(
             Fingerprint(update),
             Is.EqualTo(Hash(Command("UpdateBranch", $"\"{branch}\"", $$"""{"request":{{fields}},"expected":1}""")))
@@ -72,7 +77,7 @@ public sealed class StoredFormatTests : BusinessFixture
     public async Task Saving_a_group_is_fingerprinted_by_the_normalised_request_and_the_expected_revision()
     {
         var create = Guid.NewGuid();
-        var created = await Service.SaveGroupAsync(School, null, create, new(" Group "), null, Admin, default);
+        var created = await Groups.SaveGroupAsync(School, null, create, new(" Group "), null, Admin, default);
         Assert.That(
             Fingerprint(create),
             Is.EqualTo(
@@ -87,7 +92,7 @@ public sealed class StoredFormatTests : BusinessFixture
         );
         var rename = Guid.NewGuid();
         var group = created.Resource.GroupId;
-        await Service.SaveGroupAsync(School, group, rename, new("Renamed"), 1, Admin, default);
+        await Groups.SaveGroupAsync(School, group, rename, new("Renamed"), 1, Admin, default);
         Assert.That(
             Fingerprint(rename),
             Is.EqualTo(
@@ -120,7 +125,7 @@ public sealed class StoredFormatTests : BusinessFixture
             )
         );
         var revoke = Guid.NewGuid();
-        await Service.RevokeAsync(School, invitation, revoke, new(1, " Mistake "), Admin, default);
+        await Invitations.RevokeAsync(School, invitation, revoke, new(1, " Mistake "), Admin, default);
         Assert.That(
             Fingerprint(revoke),
             Is.EqualTo(
@@ -134,7 +139,7 @@ public sealed class StoredFormatTests : BusinessFixture
     {
         Activity.Bindings[Student] = new("Student", Student, Target, true);
         var operation = Guid.NewGuid();
-        var enrollment = await Coordinator.ChangeAsync(
+        var enrollment = await Changes.ChangeAsync(
             School,
             operation,
             new("CreateEnrollment", School, StudentId: Student, Category: "B"),
@@ -173,7 +178,7 @@ public sealed class StoredFormatTests : BusinessFixture
             )
         );
         TrainingGroup().CategoryCode = "B";
-        await Coordinator.ChangeAsync(
+        await Changes.ChangeAsync(
             School,
             Guid.NewGuid(),
             new("AssignGroup", enrollment.ResultId, 1, GroupId: Group, ProgramVersionId: Guid.NewGuid()),
@@ -199,8 +204,8 @@ public sealed class StoredFormatTests : BusinessFixture
     public async Task The_cursor_of_an_invitation_page_is_the_creation_time_the_school_and_the_invitation()
     {
         await Issue();
-        await Service.IssueAsync(School, Guid.NewGuid(), new(Other, SchoolRole.Teacher), Admin, default);
-        var page = await Service.SchoolInvitationsAsync(School, 1, null, Admin, default);
+        await Invitations.IssueAsync(School, Guid.NewGuid(), new(Other, SchoolRole.Teacher), Admin, default);
+        var page = await Invitations.SchoolInvitationsAsync(School, 1, null, Admin, default);
         var first = page.Items.Single();
         Assert.That(
             Encoding.UTF8.GetString(Convert.FromBase64String(page.NextCursor!)),

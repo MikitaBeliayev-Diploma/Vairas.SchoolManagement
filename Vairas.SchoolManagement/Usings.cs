@@ -30,6 +30,8 @@ global using OpenTelemetry.Resources;
 global using OpenTelemetry.Trace;
 global using Vairas.SchoolManagement.Business;
 global using Vairas.SchoolManagement.Business.Interfaces;
+global using Vairas.SchoolManagement.Business.Mappings;
+global using Vairas.SchoolManagement.Business.Services;
 global using Vairas.SchoolManagement.Configuration;
 global using Vairas.SchoolManagement.Configuration.Options;
 global using Vairas.SchoolManagement.Domain.Constants;

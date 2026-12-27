@@ -28,6 +28,8 @@ global using NUnit.Framework;
 global using Testcontainers.PostgreSql;
 global using Vairas.SchoolManagement.Business;
 global using Vairas.SchoolManagement.Business.Interfaces;
+global using Vairas.SchoolManagement.Business.Mappings;
+global using Vairas.SchoolManagement.Business.Services;
 global using Vairas.SchoolManagement.Configuration.Options;
 global using Vairas.SchoolManagement.Domain.Constants;
 global using Vairas.SchoolManagement.Domain.Entities;

@@ -48,10 +48,15 @@ public sealed class TestDatabase
         SetUpLearningOutboxRepository();
     }
 
-    /// <summary>Builds a service on these doubles. Whatever else the service needs is passed in.</summary>
+    /// <summary>
+    /// Builds a service on these doubles, together with the services it works with. Whatever else they need is passed
+    /// in: the activity of users, the access options, the clock and, where a test has them, the clients of the
+    /// neighbours. Without a Scheduling client the coordination with Scheduling is off.
+    /// </summary>
     public TService Create<TService>(params object[] dependencies)
     {
         var services = new ServiceCollection();
+        services.AddBusiness();
         services.AddSingleton(unitOfWork.Object);
         services.AddSingleton(schoolRepository.Object);
         services.AddSingleton(membershipRepository.Object);
@@ -62,7 +67,25 @@ public sealed class TestDatabase
         services.AddSingleton(operationRepository.Object);
         services.AddSingleton(integrationInboxRepository.Object);
         services.AddSingleton(learningOutboxRepository.Object);
-        return ActivatorUtilities.CreateInstance<TService>(services.BuildServiceProvider(), dependencies);
+        foreach (var dependency in dependencies)
+        {
+            _ = dependency switch
+            {
+                IUserActivity activity => services.AddSingleton(activity),
+                SchoolAccessOptions access => services.AddSingleton(access),
+                TimeProvider time => services.AddSingleton(time),
+                ISchoolSchedulingClient scheduling => services.AddSingleton(scheduling),
+                ILearningCompletionClient learning => services.AddSingleton(learning),
+                _ => throw new ArgumentException($"{dependency.GetType().Name} is not a dependency of the services."),
+            };
+        }
+
+        if (!dependencies.OfType<ISchoolSchedulingClient>().Any())
+        {
+            services.AddSingleton(Mock.Of<ISchoolSchedulingClient>(x => x.Enabled == false));
+        }
+
+        return ActivatorUtilities.CreateInstance<TService>(services.BuildServiceProvider());
     }
 
     private List<object> Current =>

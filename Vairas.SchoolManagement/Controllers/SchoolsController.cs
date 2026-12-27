@@ -2,9 +2,14 @@ namespace Vairas.SchoolManagement.Controllers;
 
 [Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}")]
 public sealed class SchoolsController(
-    ISchoolService school,
-    ISchoolActorFactory actors,
-    ISchoolSchedulingService coordinated
+    ISchoolService schools,
+    IBranchService branches,
+    ITrainingGroupService groups,
+    ISchoolDirectoryService directory,
+    IEnrollmentService enrollments,
+    IPlanningInputsService planningInputs,
+    ISchoolChangeService changes,
+    ISchoolActorFactory actors
 ) : BaseApiController
 {
     /// <summary>List current teacher role identifiers for administrator resource selection.</summary>
@@ -12,19 +17,19 @@ public sealed class SchoolsController(
     public async Task<ActionResult<IReadOnlyList<TeacherResourceResponse>>> Teachers(
         Guid schoolId,
         CancellationToken ct
-    ) => Ok(await school.TeachersAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+    ) => Ok(await directory.TeachersAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>List only enrollments visible under the caller's current school relationships.</summary>
     [HttpGet("enrollments", Name = "listVisibleEnrollments")]
     public async Task<ActionResult<IReadOnlyList<EnrollmentResponse>>> Enrollments(
         Guid schoolId,
         CancellationToken ct
-    ) => Ok(await school.VisibleEnrollmentsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+    ) => Ok(await enrollments.VisibleEnrollmentsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Read school metadata under current membership or configured operator authority.</summary>
     [HttpGet(Name = "getSchool")]
     public async Task<ActionResult<SchoolResponse>> Get(Guid schoolId, CancellationToken ct) =>
-        Ok(await school.GetSchoolAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await schools.GetSchoolAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Rename a school without changing eligibility.</summary>
     [HttpPatch("name", Name = "renameSchool")]
@@ -34,17 +39,19 @@ public sealed class SchoolsController(
         [FromHeader(Name = "Idempotency-Key")] Guid operation,
         CancellationToken ct
     ) =>
-        Ok(await school.RenameSchoolAsync(schoolId, operation, request, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(
+            await schools.RenameSchoolAsync(schoolId, operation, request, await actors.CreateAsync(HttpContext, ct), ct)
+        );
 
     /// <summary>List branches in the authorized school.</summary>
     [HttpGet("branches", Name = "listBranches")]
     public async Task<ActionResult<IReadOnlyList<BranchResponse>>> Branches(Guid schoolId, CancellationToken ct) =>
-        Ok(await school.BranchesAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await branches.BranchesAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Read one same-school branch.</summary>
     [HttpGet("branches/{branchId:guid}", Name = "getBranch")]
     public async Task<ActionResult<BranchResponse>> Branch(Guid schoolId, Guid branchId, CancellationToken ct) =>
-        Ok(await school.BranchAsync(schoolId, branchId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await branches.BranchAsync(schoolId, branchId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Create a branch; this grants no membership or scheduling rights.</summary>
     [HttpPost("branches", Name = "createBranch")]
@@ -55,7 +62,7 @@ public sealed class SchoolsController(
         CancellationToken ct
     )
     {
-        var result = await school.SaveBranchAsync(
+        var result = await branches.SaveBranchAsync(
             schoolId,
             null,
             operation,
@@ -77,7 +84,7 @@ public sealed class SchoolsController(
         CancellationToken ct
     ) =>
         Ok(
-            await school.SaveBranchAsync(
+            await branches.SaveBranchAsync(
                 schoolId,
                 branchId,
                 operation,
@@ -91,12 +98,12 @@ public sealed class SchoolsController(
     /// <summary>List only groups visible through the caller's school relationships.</summary>
     [HttpGet("groups", Name = "listGroups")]
     public async Task<ActionResult<IReadOnlyList<GroupResponse>>> Groups(Guid schoolId, CancellationToken ct) =>
-        Ok(await school.GroupsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await groups.GroupsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Read one authorized group.</summary>
     [HttpGet("groups/{groupId:guid}", Name = "getGroup")]
     public async Task<ActionResult<GroupResponse>> Group(Guid schoolId, Guid groupId, CancellationToken ct) =>
-        Ok(await school.GroupAsync(schoolId, groupId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await groups.GroupAsync(schoolId, groupId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Create an empty group and its initial immutable empty roster.</summary>
     [HttpPost("groups", Name = "createGroup")]
@@ -107,7 +114,7 @@ public sealed class SchoolsController(
         CancellationToken ct
     )
     {
-        var result = await school.SaveGroupAsync(
+        var result = await groups.SaveGroupAsync(
             schoolId,
             null,
             operation,
@@ -130,9 +137,9 @@ public sealed class SchoolsController(
     )
     {
         var actor = await actors.CreateAsync(HttpContext, ct);
-        var group = await school.GroupAsync(schoolId, groupId, actor, ct);
+        var group = await groups.GroupAsync(schoolId, groupId, actor, ct);
         return Ok(
-            await school.SaveGroupAsync(
+            await groups.SaveGroupAsync(
                 schoolId,
                 groupId,
                 operation,
@@ -149,12 +156,12 @@ public sealed class SchoolsController(
     public async Task<ActionResult<IReadOnlyList<MembershipResponse>>> Memberships(
         Guid schoolId,
         CancellationToken ct
-    ) => Ok(await school.MembershipsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+    ) => Ok(await directory.MembershipsAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Read the names and role identifiers of the people of the school; current school administrator only. No contacts.</summary>
     [HttpGet("people", Name = "listSchoolPeople")]
     public async Task<ActionResult<IReadOnlyList<SchoolPersonResponse>>> People(Guid schoolId, CancellationToken ct) =>
-        Ok(await school.PeopleAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await directory.PeopleAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Read a specific enrollment under self, school administrator or assigned-teacher authority.</summary>
     [HttpGet("enrollments/{enrollmentId:guid}", Name = "getEnrollment")]
@@ -162,12 +169,12 @@ public sealed class SchoolsController(
         Guid schoolId,
         Guid enrollmentId,
         CancellationToken ct
-    ) => Ok(await school.EnrollmentAsync(schoolId, enrollmentId, await actors.CreateAsync(HttpContext, ct), ct));
+    ) => Ok(await enrollments.EnrollmentAsync(schoolId, enrollmentId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Check actual missing school planning dependencies; absent providers never produce complete=true.</summary>
     [HttpGet("planning-inputs", Name = "getPlanningInputs")]
     public async Task<ActionResult<PlanningInputsResponse>> Planning(Guid schoolId, CancellationToken ct) =>
-        Ok(await school.PlanningAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await planningInputs.PlanningAsync(schoolId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Create enrollment. Uses durable Scheduling eligibility coordination.</summary>
     [HttpPost("enrollments", Name = "createEnrollment")]
@@ -181,7 +188,7 @@ public sealed class SchoolsController(
     {
         SchoolRules.EnrollmentFields(request);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("CreateEnrollment", schoolId, StudentId: request.StudentId, Category: request.LicenseCategory),
@@ -206,7 +213,7 @@ public sealed class SchoolsController(
         SchoolRules.Id(request.ProgramVersionId);
         SchoolRules.Revision(request.ExpectedRevision);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new(
@@ -240,7 +247,7 @@ public sealed class SchoolsController(
 
         SchoolRules.Revision(request.ExpectedRevision);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("EndEnrollment", enrollmentId, request.ExpectedRevision, Status: request.Status),
@@ -263,7 +270,7 @@ public sealed class SchoolsController(
     {
         SchoolRules.Revision(request.ExpectedRevision);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("EndMembership", membershipId, request.ExpectedRevision),
@@ -287,7 +294,7 @@ public sealed class SchoolsController(
         SchoolRules.Id(request.TeacherId);
         SchoolRules.Revision(request.ExpectedRevision);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("AssignTeacher", groupId, request.ExpectedRevision, TeacherId: request.TeacherId),
@@ -314,7 +321,7 @@ public sealed class SchoolsController(
 
         SchoolRules.Revision(request.ExpectedRevision);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("SchoolStatus", schoolId, request.ExpectedRevision, Status: request.Status),
@@ -342,7 +349,7 @@ public sealed class SchoolsController(
 
         SchoolRules.Revision(request.ExpectedRevision);
         return Ok(
-            await coordinated.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("BranchStatus", branchId, request.ExpectedRevision, Status: request.Status),

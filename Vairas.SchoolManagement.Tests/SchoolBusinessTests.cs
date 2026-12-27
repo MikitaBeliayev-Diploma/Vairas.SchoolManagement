@@ -6,11 +6,11 @@ public sealed class SchoolBusinessTests : BusinessFixture
     [Test]
     public async Task School_authority_is_local_and_foreign_school_is_not_visible()
     {
-        Assert.That((await Service.GetSchoolAsync(School, Admin, default)).Name, Is.EqualTo("School"));
-        Error(async () => await Service.GetSchoolAsync(Guid.NewGuid(), Admin, default), "NOT_FOUND");
-        Error(async () => await Service.GetSchoolAsync(School, Actor(Target), default), "NOT_FOUND");
+        Assert.That((await Schools.GetSchoolAsync(School, Admin, default)).Name, Is.EqualTo("School"));
+        Error(async () => await Schools.GetSchoolAsync(Guid.NewGuid(), Admin, default), "NOT_FOUND");
+        Error(async () => await Schools.GetSchoolAsync(School, Actor(Target), default), "NOT_FOUND");
         Access.PlatformOperatorUserIds = [Target];
-        Assert.That((await Service.GetSchoolAsync(School, Actor(Target), default)).SchoolId, Is.EqualTo(School));
+        Assert.That((await Schools.GetSchoolAsync(School, Actor(Target), default)).SchoolId, Is.EqualTo(School));
     }
 
     [Test]
@@ -18,16 +18,16 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         var m = Member(Target, SchoolRole.Teacher);
         m.EndedAt = Clock.Now;
-        Error(async () => await Service.GetSchoolAsync(School, Actor(Target), default), "NOT_FOUND");
+        Error(async () => await Schools.GetSchoolAsync(School, Actor(Target), default), "NOT_FOUND");
     }
 
     [Test]
     public void Inactive_school_and_expired_admission_deny()
     {
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
-        Error(async () => await Service.GetSchoolAsync(School, Admin, default), "ACCESS_DENIED");
+        Error(async () => await Schools.GetSchoolAsync(School, Admin, default), "ACCESS_DENIED");
         Error(
-            async () => await Service.GetSchoolAsync(School, Admin with { ValidUntil = Clock.Now }, default),
+            async () => await Schools.GetSchoolAsync(School, Admin with { ValidUntil = Clock.Now }, default),
             "DEPENDENCY_UNAVAILABLE"
         );
     }
@@ -37,7 +37,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         var actor = Admin;
         Store.OnOpen = () => Clock.Now = Clock.Now.AddSeconds(31);
-        Error(async () => await Service.GetSchoolAsync(School, actor, default), "DEPENDENCY_UNAVAILABLE");
+        Error(async () => await Schools.GetSchoolAsync(School, actor, default), "DEPENDENCY_UNAVAILABLE");
     }
 
     [Test]
@@ -45,14 +45,14 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         var op = Guid.NewGuid();
         var r = new RenameRequest(1, " New school ");
-        Assert.That((await Service.RenameSchoolAsync(School, op, r, Admin, default)).Resource.Revision, Is.EqualTo(2));
-        Assert.That((await Service.RenameSchoolAsync(School, op, r, Admin, default)).Replayed, Is.True);
+        Assert.That((await Schools.RenameSchoolAsync(School, op, r, Admin, default)).Resource.Revision, Is.EqualTo(2));
+        Assert.That((await Schools.RenameSchoolAsync(School, op, r, Admin, default)).Replayed, Is.True);
         Error(
-            async () => await Service.RenameSchoolAsync(School, op, new(1, "Changed"), Admin, default),
+            async () => await Schools.RenameSchoolAsync(School, op, new(1, "Changed"), Admin, default),
             "OPERATION_KEY_REUSE"
         );
         Error(
-            async () => await Service.RenameSchoolAsync(School, Guid.NewGuid(), r, Admin, default),
+            async () => await Schools.RenameSchoolAsync(School, Guid.NewGuid(), r, Admin, default),
             "REVISION_CONFLICT"
         );
     }
@@ -62,34 +62,34 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         var op = Guid.NewGuid();
         var request = new CreateBranchRequest(" Branch ", " Address ", " City ", " Code ", "lt");
-        var created = await Service.SaveBranchAsync(School, null, op, request, null, Admin, default);
+        var created = await Branches.SaveBranchAsync(School, null, op, request, null, Admin, default);
         Assert.That(created.Resource.CountryCode, Is.EqualTo("LT"));
         Assert.That(
-            (await Service.SaveBranchAsync(School, null, op, request, null, Admin, default)).Resource.BranchId,
+            (await Branches.SaveBranchAsync(School, null, op, request, null, Admin, default)).Resource.BranchId,
             Is.EqualTo(created.Resource.BranchId)
         );
-        Assert.That((await Service.BranchesAsync(School, Admin, default)).Count, Is.EqualTo(1));
+        Assert.That((await Branches.BranchesAsync(School, Admin, default)).Count, Is.EqualTo(1));
         Assert.That(
-            (await Service.BranchAsync(School, created.Resource.BranchId, Admin, default)).Name,
+            (await Branches.BranchAsync(School, created.Resource.BranchId, Admin, default)).Name,
             Is.EqualTo("Branch")
         );
         var update = Guid.NewGuid();
         var next = request with { Name = "Renamed" };
         Assert.That(
-            (await Service.SaveBranchAsync(School, created.Resource.BranchId, update, next, 1, Admin, default))
+            (await Branches.SaveBranchAsync(School, created.Resource.BranchId, update, next, 1, Admin, default))
                 .Resource
                 .Revision,
             Is.EqualTo(2)
         );
         Assert.That(
             (
-                await Service.SaveBranchAsync(School, created.Resource.BranchId, update, next, 1, Admin, default)
+                await Branches.SaveBranchAsync(School, created.Resource.BranchId, update, next, 1, Admin, default)
             ).Replayed,
             Is.True
         );
         Error(
             async () =>
-                await Service.SaveBranchAsync(
+                await Branches.SaveBranchAsync(
                     School,
                     created.Resource.BranchId,
                     Guid.NewGuid(),
@@ -100,9 +100,9 @@ public sealed class SchoolBusinessTests : BusinessFixture
                 ),
             "REVISION_CONFLICT"
         );
-        Error(async () => await Service.BranchAsync(School, Guid.NewGuid(), Admin, default), "NOT_FOUND");
+        Error(async () => await Branches.BranchAsync(School, Guid.NewGuid(), Admin, default), "NOT_FOUND");
         Error(
-            async () => await Service.SaveBranchAsync(School, Guid.NewGuid(), Guid.NewGuid(), next, 1, Admin, default),
+            async () => await Branches.SaveBranchAsync(School, Guid.NewGuid(), Guid.NewGuid(), next, 1, Admin, default),
             "NOT_FOUND"
         );
     }
@@ -114,7 +114,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         Error(
             async () =>
-                await Service.SaveBranchAsync(
+                await Branches.SaveBranchAsync(
                     School,
                     null,
                     Guid.NewGuid(),
@@ -133,29 +133,29 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         var op = Guid.NewGuid();
         var request = new CreateGroupRequest("Group");
-        var created = await Service.SaveGroupAsync(School, null, op, request, null, Admin, default);
+        var created = await Groups.SaveGroupAsync(School, null, op, request, null, Admin, default);
         var id = created.Resource.GroupId;
         Assert.That(Store.Rows.OfType<GroupRosterRevision>().Single().MembershipRevision, Is.EqualTo(1));
         Assert.That(
-            (await Service.SaveGroupAsync(School, null, op, request, null, Admin, default)).Resource.GroupId,
+            (await Groups.SaveGroupAsync(School, null, op, request, null, Admin, default)).Resource.GroupId,
             Is.EqualTo(id)
         );
-        Assert.That((await Service.GroupsAsync(School, Admin, default)).Count, Is.EqualTo(1));
-        Assert.That((await Service.GroupAsync(School, id, Admin, default)).Name, Is.EqualTo("Group"));
+        Assert.That((await Groups.GroupsAsync(School, Admin, default)).Count, Is.EqualTo(1));
+        Assert.That((await Groups.GroupAsync(School, id, Admin, default)).Name, Is.EqualTo("Group"));
         var update = Guid.NewGuid();
         var renamed = new CreateGroupRequest("Renamed");
         Assert.That(
-            (await Service.SaveGroupAsync(School, id, update, renamed, 1, Admin, default)).Resource.Revision,
+            (await Groups.SaveGroupAsync(School, id, update, renamed, 1, Admin, default)).Resource.Revision,
             Is.EqualTo(2)
         );
-        Assert.That((await Service.SaveGroupAsync(School, id, update, renamed, 1, Admin, default)).Replayed, Is.True);
+        Assert.That((await Groups.SaveGroupAsync(School, id, update, renamed, 1, Admin, default)).Replayed, Is.True);
         Error(
-            async () => await Service.SaveGroupAsync(School, id, Guid.NewGuid(), renamed, 1, Admin, default),
+            async () => await Groups.SaveGroupAsync(School, id, Guid.NewGuid(), renamed, 1, Admin, default),
             "REVISION_CONFLICT"
         );
         Error(
             async () =>
-                await Service.SaveGroupAsync(
+                await Groups.SaveGroupAsync(
                     School,
                     id,
                     Guid.NewGuid(),
@@ -176,7 +176,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         Error(
             async () =>
-                await Service.SaveGroupAsync(
+                await Groups.SaveGroupAsync(
                     School,
                     null,
                     Guid.NewGuid(),
@@ -189,10 +189,10 @@ public sealed class SchoolBusinessTests : BusinessFixture
         );
         Error(
             async () =>
-                await Service.SaveGroupAsync(School, Guid.NewGuid(), Guid.NewGuid(), new("Group"), 1, Admin, default),
+                await Groups.SaveGroupAsync(School, Guid.NewGuid(), Guid.NewGuid(), new("Group"), 1, Admin, default),
             "NOT_FOUND"
         );
-        Error(async () => await Service.GroupAsync(School, Guid.NewGuid(), Admin, default), "NOT_FOUND");
+        Error(async () => await Groups.GroupAsync(School, Guid.NewGuid(), Admin, default), "NOT_FOUND");
     }
 
     [Test]
@@ -202,8 +202,8 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Enroll();
         Member(Target, SchoolRole.Teacher);
         Member(Other, SchoolRole.Student);
-        Assert.That(await Service.GroupsAsync(School, Actor(Target), default), Is.Empty);
-        Error(async () => await Service.GroupAsync(School, Group, Actor(Target), default), "NOT_FOUND");
+        Assert.That(await Groups.GroupsAsync(School, Actor(Target), default), Is.Empty);
+        Error(async () => await Groups.GroupAsync(School, Group, Actor(Target), default), "NOT_FOUND");
         Store.Rows.Add(
             new TeacherGroupAssignment
             {
@@ -213,7 +213,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
                 AssignedAt = Clock.Now.AddDays(-1),
             }
         );
-        Assert.That((await Service.GroupsAsync(School, Actor(Target), default)).Count, Is.EqualTo(1));
+        Assert.That((await Groups.GroupsAsync(School, Actor(Target), default)).Count, Is.EqualTo(1));
         Store.Rows.Add(
             new StudentGroupMembership
             {
@@ -224,7 +224,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
             }
         );
         Assert.That(
-            (await Service.GroupsAsync(School, Actor(Other) with { TeacherId = null }, default)).Count,
+            (await Groups.GroupsAsync(School, Actor(Other) with { TeacherId = null }, default)).Count,
             Is.EqualTo(1)
         );
     }
@@ -237,15 +237,15 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Member(Other, SchoolRole.Teacher);
         TrainingGroup();
         Assert.That(
-            (await Service.EnrollmentAsync(School, Enrollment, Actor(Target), default)).StudentId,
+            (await Enrollments.EnrollmentAsync(School, Enrollment, Actor(Target), default)).StudentId,
             Is.EqualTo(Student)
         );
         Assert.That(
-            (await Service.EnrollmentAsync(School, Enrollment, Admin, default)).EnrollmentId,
+            (await Enrollments.EnrollmentAsync(School, Enrollment, Admin, default)).EnrollmentId,
             Is.EqualTo(Enrollment)
         );
         var teacher = Actor(Other) with { StudentId = null };
-        Error(async () => await Service.EnrollmentAsync(School, Enrollment, teacher, default), "NOT_FOUND");
+        Error(async () => await Enrollments.EnrollmentAsync(School, Enrollment, teacher, default), "NOT_FOUND");
         Store.Rows.Add(
             new TeacherGroupAssignment
             {
@@ -264,24 +264,24 @@ public sealed class SchoolBusinessTests : BusinessFixture
                 JoinedAt = Clock.Now.AddDays(-1),
             }
         );
-        Assert.That((await Service.EnrollmentAsync(School, Enrollment, teacher, default)).Version, Is.EqualTo(1));
-        Assert.That((await Service.MyEnrollmentsAsync(Actor(Target), default)).Count, Is.EqualTo(1));
-        Assert.That(await Service.MyEnrollmentsAsync(Actor(Target) with { StudentId = null }, default), Is.Empty);
-        Error(async () => await Service.EnrollmentAsync(School, Guid.NewGuid(), Admin, default), "NOT_FOUND");
+        Assert.That((await Enrollments.EnrollmentAsync(School, Enrollment, teacher, default)).Version, Is.EqualTo(1));
+        Assert.That((await Enrollments.MyEnrollmentsAsync(Actor(Target), default)).Count, Is.EqualTo(1));
+        Assert.That(await Enrollments.MyEnrollmentsAsync(Actor(Target) with { StudentId = null }, default), Is.Empty);
+        Error(async () => await Enrollments.EnrollmentAsync(School, Guid.NewGuid(), Admin, default), "NOT_FOUND");
     }
 
     [Test]
     public async Task Membership_directory_is_admin_only_and_planning_is_not_faked()
     {
         Member(Target, SchoolRole.Student);
-        Assert.That((await Service.MembershipsAsync(School, Admin, default)).Count, Is.EqualTo(2));
-        Error(async () => await Service.MembershipsAsync(School, Actor(Target), default), "NOT_FOUND");
-        var p = await Service.PlanningAsync(School, Admin, default);
+        Assert.That((await People.MembershipsAsync(School, Admin, default)).Count, Is.EqualTo(2));
+        Error(async () => await People.MembershipsAsync(School, Actor(Target), default), "NOT_FOUND");
+        var p = await PlanningInputs.PlanningAsync(School, Admin, default);
         Assert.That(p.Complete, Is.False);
         Assert.That(p.MissingItems, Does.Contain("TrainingGroups"));
         Enroll();
         TrainingGroup();
-        p = await Service.PlanningAsync(School, Admin, default);
+        p = await PlanningInputs.PlanningAsync(School, Admin, default);
         Assert.That(p.MissingItems, Does.Not.Contain("ActiveEnrollments"));
         // AC-007: the read names only gaps School established; it invents no placeholder for the checks of other owners,
         // which are kept with each draft.
@@ -318,7 +318,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
         };
         var count = Store.Rows.Count;
         Error(
-            async () => await Service.RejectActivationAsync(School, kind, id, Guid.NewGuid(), 1, Admin, default),
+            async () => await Schools.RejectActivationAsync(School, kind, id, Guid.NewGuid(), 1, Admin, default),
             "ACTIVATION_INTEGRATION_NOT_READY"
         );
         Assert.That(Store.Rows.Count, Is.EqualTo(count));
@@ -330,7 +330,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     {
         Error(
             async () =>
-                await Service.RejectActivationAsync(
+                await Schools.RejectActivationAsync(
                     School,
                     "Enrollment",
                     Guid.NewGuid(),
@@ -358,8 +358,8 @@ public sealed class SchoolBusinessTests : BusinessFixture
         );
         Access.PlatformOperatorUserIds = [AdminUser];
         var op = Guid.NewGuid();
-        await Service.SaveBranchAsync(first, null, op, new("First"), null, Admin, default);
-        await Service.SaveBranchAsync(second, null, op, new("Second"), null, Admin, default);
+        await Branches.SaveBranchAsync(first, null, op, new("First"), null, Admin, default);
+        await Branches.SaveBranchAsync(second, null, op, new("Second"), null, Admin, default);
         Assert.That(Store.Rows.OfType<SchoolOperation>().Count(), Is.EqualTo(2));
     }
 }

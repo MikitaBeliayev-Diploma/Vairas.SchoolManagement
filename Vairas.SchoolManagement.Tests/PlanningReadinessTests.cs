@@ -28,7 +28,7 @@ public sealed class PlanningReadinessTests : BusinessFixture
                 AssociationProgramVersionId = Guid.NewGuid(),
             }
         );
-        var response = await Service.PlanningAsync(School, Admin, default);
+        var response = await PlanningInputs.PlanningAsync(School, Admin, default);
         var gap = response.Enrollments.Single();
         Assert.That(gap.EnrollmentId, Is.EqualTo(Enrollment));
         Assert.That(gap.MissingItems, Is.EquivalentTo(new[] { "TrainingGroup", "ProgrammeAssociation" }));
@@ -47,7 +47,10 @@ public sealed class PlanningReadinessTests : BusinessFixture
                 AssociationProgramVersionId = Guid.NewGuid(),
             }
         );
-        Assert.That((await Service.PlanningAsync(School, Admin, default)).Enrollments.Single().MissingItems, Is.Empty);
+        Assert.That(
+            (await PlanningInputs.PlanningAsync(School, Admin, default)).Enrollments.Single().MissingItems,
+            Is.Empty
+        );
     }
 
     [Test]
@@ -55,7 +58,7 @@ public sealed class PlanningReadinessTests : BusinessFixture
     {
         Assert.That(
             Business
-                .ThrowsBusinessAsync(async () => await Service.PlanningAsync(School, Actor(Other), default))!
+                .ThrowsBusinessAsync(async () => await PlanningInputs.PlanningAsync(School, Actor(Other), default))!
                 .HttpStatus(),
             Is.EqualTo(404)
         );

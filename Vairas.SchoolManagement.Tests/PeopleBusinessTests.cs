@@ -16,7 +16,7 @@ public sealed class PeopleBusinessTests : BusinessFixture
         Activity.Names[Other] = new(Other, "Saule", "Student", Student, null);
         Activity.Names[outsider] = new(outsider, "Never", "Shown", null, null);
 
-        var people = await Service.PeopleAsync(School, Admin, default);
+        var people = await People.PeopleAsync(School, Admin, default);
 
         Assert.That(people.Select(x => x.UserId), Is.EquivalentTo(new[] { AdminUser, Target, Other }));
         var teacher = people.Single(x => x.UserId == Target);
@@ -44,7 +44,7 @@ public sealed class PeopleBusinessTests : BusinessFixture
         {
             Assert.That(
                 Business
-                    .ThrowsBusinessAsync(async () => await Service.PeopleAsync(School, Actor(user), default))
+                    .ThrowsBusinessAsync(async () => await People.PeopleAsync(School, Actor(user), default))
                     .HttpStatus(),
                 Is.EqualTo(404)
             );
@@ -54,7 +54,7 @@ public sealed class PeopleBusinessTests : BusinessFixture
     [Test]
     public void Names_are_not_guessed_when_User_Management_is_unavailable()
     {
-        var service = Store.Create<SchoolService>(new UnavailableNames(Activity), Access, Clock);
+        var service = Store.Create<SchoolDirectoryService>(new UnavailableNames(Activity), Access, Clock);
         Assert.That(
             Business.ThrowsBusinessAsync(async () => await service.PeopleAsync(School, Admin, default)).HttpStatus(),
             Is.EqualTo(503)
@@ -68,10 +68,10 @@ public sealed class PeopleBusinessTests : BusinessFixture
         Member(Other, SchoolRole.Student);
         Activity.Names[Other] = new(Other, "Saule", "Student", Student, null);
 
-        var listed = await Service.VisibleEnrollmentsAsync(School, Admin, default);
+        var listed = await Enrollments.VisibleEnrollmentsAsync(School, Admin, default);
         Assert.That(listed.Single().StudentName, Is.EqualTo("Saule Student"));
 
-        var unavailable = Store.Create<SchoolService>(new UnavailableNames(Activity), Access, Clock);
+        var unavailable = Store.Create<EnrollmentService>(new UnavailableNames(Activity), Access, Clock);
         Assert.That(
             (await unavailable.VisibleEnrollmentsAsync(School, Admin, default)).Single().StudentName,
             Is.Null,
@@ -79,7 +79,7 @@ public sealed class PeopleBusinessTests : BusinessFixture
         );
 
         // The learner reads their own enrollment through the same list without anyone's name.
-        var own = await Service.VisibleEnrollmentsAsync(School, Actor(Other), default);
+        var own = await Enrollments.VisibleEnrollmentsAsync(School, Actor(Other), default);
         Assert.That(own.Select(x => x.StudentName), Has.All.Null);
     }
 

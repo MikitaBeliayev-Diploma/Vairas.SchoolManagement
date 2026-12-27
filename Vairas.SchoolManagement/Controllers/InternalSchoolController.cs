@@ -1,7 +1,11 @@
 namespace Vairas.SchoolManagement.Controllers;
 
 [Route("internal/v1")]
-public sealed class InternalSchoolController(ISchoolService school) : BaseApiController
+public sealed class InternalSchoolController(
+    ISchoolProvisioningService provisioning,
+    IVehicleAuthorityService vehicleAuthority,
+    ISchedulingEligibilityService eligibility
+) : BaseApiController
 {
     /// <summary>Validate exact current school/branch/administrator/teacher authority for Vehicle Management.</summary>
     [
@@ -11,7 +15,7 @@ public sealed class InternalSchoolController(ISchoolService school) : BaseApiCon
     public async Task<ActionResult<VehicleAuthorityResponse>> VehicleAuthority(
         VehicleAuthorityRequest request,
         CancellationToken ct
-    ) => Ok(await school.VehicleAuthorityAsync(request, ct));
+    ) => Ok(await vehicleAuthority.VehicleAuthorityAsync(request, ct));
 
     /// <summary>Local-only read-only invitation/bootstrap validation for User Management; never calls UM back.</summary>
     [
@@ -21,7 +25,7 @@ public sealed class InternalSchoolController(ISchoolService school) : BaseApiCon
     public async Task<ActionResult<SchoolAuthorityResponse>> Provisioning(
         SchoolAuthorityRequest request,
         CancellationToken ct
-    ) => Ok(await school.ProvisioningAsync(request, ct));
+    ) => Ok(await provisioning.ProvisioningAsync(request, ct));
 
     /// <summary>Validate current school/enrollment/actor/teacher scope using authoritative global bindings.</summary>
     [
@@ -34,7 +38,7 @@ public sealed class InternalSchoolController(ISchoolService school) : BaseApiCon
         Guid actingUserId,
         Guid teacherId,
         CancellationToken ct
-    ) => Ok(await school.EligibilityAsync(schoolId, enrollmentId, actingUserId, teacherId, ct));
+    ) => Ok(await eligibility.EligibilityAsync(schoolId, enrollmentId, actingUserId, teacherId, ct));
 
     /// <summary>Return the exact retained roster revision for a full lesson interval; never substitute current roster.</summary>
     [
@@ -48,5 +52,5 @@ public sealed class InternalSchoolController(ISchoolService school) : BaseApiCon
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken ct
-    ) => Ok(await school.ParticipantsAsync(schoolId, groupId, membershipRevision, from, to, ct));
+    ) => Ok(await eligibility.ParticipantsAsync(schoolId, groupId, membershipRevision, from, to, ct));
 }

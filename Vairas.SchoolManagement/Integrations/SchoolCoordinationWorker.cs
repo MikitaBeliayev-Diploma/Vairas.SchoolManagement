@@ -26,7 +26,7 @@ public sealed class SchoolCoordinationWorker(
                         // Each change is resumed in a scope of its own, so a failed one leaves nothing behind.
                         using var scope = scopes.CreateScope();
                         await scope
-                            .ServiceProvider.GetRequiredService<ISchoolSchedulingService>()
+                            .ServiceProvider.GetRequiredService<ISchoolChangeCoordinator>()
                             .ResumeAsync(item.SchoolId, item.OperationId, ct);
                     }
                     catch (Exception e) when (!ct.IsCancellationRequested)

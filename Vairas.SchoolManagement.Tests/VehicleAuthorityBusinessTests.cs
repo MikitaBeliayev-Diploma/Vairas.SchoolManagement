@@ -27,7 +27,7 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
     {
         var membership = Member(Target, SchoolRole.Teacher);
         membership.EndedAt = Clock.Now.AddSeconds(10);
-        var result = await Service.VehicleAuthorityAsync(
+        var result = await VehicleAuthority.VehicleAuthorityAsync(
             new(School, Branch, AdminUser, Teacher, membership.MembershipId),
             default
         );
@@ -42,7 +42,10 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
     public async Task Rejoined_membership_does_not_restore_old_assignment()
     {
         Member(Target, SchoolRole.Teacher);
-        var result = await Service.VehicleAuthorityAsync(new(School, Branch, null, Teacher, Guid.NewGuid()), default);
+        var result = await VehicleAuthority.VehicleAuthorityAsync(
+            new(School, Branch, null, Teacher, Guid.NewGuid()),
+            default
+        );
         Assert.That(result.Allowed, Is.False);
         Assert.That(result.TeacherUserId, Is.Null);
         Assert.That(result.SchoolMembershipId, Is.Null);
@@ -51,11 +54,14 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
     [Test]
     public async Task Profile_without_school_role_and_inactive_source_are_denied()
     {
-        Assert.That((await Service.VehicleAuthorityAsync(new(School, Branch, Other), default)).Allowed, Is.False);
+        Assert.That(
+            (await VehicleAuthority.VehicleAuthorityAsync(new(School, Branch, Other), default)).Allowed,
+            Is.False
+        );
         Member(Target, SchoolRole.Teacher);
         Activity.Inactive.Add(Target);
         Assert.That(
-            (await Service.VehicleAuthorityAsync(new(School, Branch, null, Teacher), default)).Allowed,
+            (await VehicleAuthority.VehicleAuthorityAsync(new(School, Branch, null, Teacher), default)).Allowed,
             Is.False
         );
     }
@@ -64,11 +70,14 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
     public async Task Wrong_branch_inactive_school_and_pending_coordination_are_not_authority()
     {
         Assert.That(
-            (await Service.VehicleAuthorityAsync(new(School, Guid.NewGuid(), AdminUser), default)).Allowed,
+            (await VehicleAuthority.VehicleAuthorityAsync(new(School, Guid.NewGuid(), AdminUser), default)).Allowed,
             Is.False
         );
         Store.Rows.OfType<School>().Single().Status = SchoolStatus.Inactive;
-        Assert.That((await Service.VehicleAuthorityAsync(new(School, Branch, AdminUser), default)).Allowed, Is.False);
+        Assert.That(
+            (await VehicleAuthority.VehicleAuthorityAsync(new(School, Branch, AdminUser), default)).Allowed,
+            Is.False
+        );
         Store.Rows.Add(
             new SchoolOperation
             {
@@ -80,7 +89,7 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
         Assert.That(
             Business
                 .ThrowsBusinessAsync(async () =>
-                    await Service.VehicleAuthorityAsync(new(School, Branch, AdminUser), default)
+                    await VehicleAuthority.VehicleAuthorityAsync(new(School, Branch, AdminUser), default)
                 )
                 .HttpStatus(),
             Is.EqualTo(503)
@@ -90,6 +99,6 @@ public sealed class VehicleAuthorityBusinessTests : BusinessFixture
     [Test]
     public void Invalid_membership_shape_is_rejected() =>
         Business.ThrowsBusinessAsync(async () =>
-            await Service.VehicleAuthorityAsync(new(School, Branch, null, null, Guid.NewGuid()), default)
+            await VehicleAuthority.VehicleAuthorityAsync(new(School, Branch, null, null, Guid.NewGuid()), default)
         );
 }

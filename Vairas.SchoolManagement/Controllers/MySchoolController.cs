@@ -1,7 +1,12 @@
 namespace Vairas.SchoolManagement.Controllers;
 
 [Authorize(Policy = "SchoolEntry"), Route("api/v1/users/me")]
-public sealed class MySchoolController(ISchoolService school, ISchoolActorFactory actors) : BaseApiController
+public sealed class MySchoolController(
+    ISchoolService schools,
+    IEnrollmentService enrollments,
+    IInvitationService invitations,
+    ISchoolActorFactory actors
+) : BaseApiController
 {
     /// <summary>Discover active schools and current local roles of this user.</summary>
     [HttpGet("schools", Name = "getMySchools")]
@@ -12,7 +17,7 @@ public sealed class MySchoolController(ISchoolService school, ISchoolActorFactor
             return Forbid();
         }
 
-        return Ok(await school.WorkspacesAsync(await actors.CreateAsync(HttpContext, ct), ct));
+        return Ok(await schools.WorkspacesAsync(await actors.CreateAsync(HttpContext, ct), ct));
     }
 
     /// <summary>List only invitations addressed to the authenticated global UserId.</summary>
@@ -24,7 +29,7 @@ public sealed class MySchoolController(ISchoolService school, ISchoolActorFactor
         CancellationToken ct
     ) =>
         Ok(
-            await school.MyInvitationsAsync(
+            await invitations.MyInvitationsAsync(
                 schoolId,
                 limit ?? 20,
                 cursor,
@@ -61,10 +66,14 @@ public sealed class MySchoolController(ISchoolService school, ISchoolActorFactor
             }
 
             return Ok(
-                await school.VisibleEnrollmentsAsync(schoolId!.Value, await actors.CreateAsync(HttpContext, ct), ct)
+                await enrollments.VisibleEnrollmentsAsync(
+                    schoolId!.Value,
+                    await actors.CreateAsync(HttpContext, ct),
+                    ct
+                )
             );
         }
-        var result = await school.MyEnrollmentsAsync(await actors.CreateAsync(HttpContext, ct), ct);
+        var result = await enrollments.MyEnrollmentsAsync(await actors.CreateAsync(HttpContext, ct), ct);
         if (Vairas.Delegation.ReadPreviewDelegation.Marked(User))
         {
             var bound = Vairas.Delegation.ReadPreviewDelegation.Parse(User, 2);

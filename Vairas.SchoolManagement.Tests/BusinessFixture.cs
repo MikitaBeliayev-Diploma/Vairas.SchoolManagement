@@ -6,7 +6,19 @@ public abstract class BusinessFixture
     protected TestDatabase Store = null!;
     protected MemoryActivity Activity = null!;
     protected SchoolAccessOptions Access = null!;
-    protected SchoolService Service = null!;
+    protected SchoolService Schools => Create<SchoolService>();
+    protected BranchService Branches => Create<BranchService>();
+    protected TrainingGroupService Groups => Create<TrainingGroupService>();
+    protected SchoolDirectoryService People => Create<SchoolDirectoryService>();
+    protected EnrollmentService Enrollments => Create<EnrollmentService>();
+    protected PlanningInputsService PlanningInputs => Create<PlanningInputsService>();
+    protected InvitationService Invitations => Create<InvitationService>();
+    protected InvitationAcceptanceService Acceptance => Create<InvitationAcceptanceService>();
+    protected SchoolProvisioningService Provisioning => Create<SchoolProvisioningService>();
+    protected MembershipReviewService Reviews => Create<MembershipReviewService>();
+    protected UserDeactivationService Deactivation => Create<UserDeactivationService>();
+    protected VehicleAuthorityService VehicleAuthority => Create<VehicleAuthorityService>();
+    protected SchedulingEligibilityService Eligibility => Create<SchedulingEligibilityService>();
     protected Guid School,
         AdminUser,
         Target,
@@ -17,6 +29,12 @@ public abstract class BusinessFixture
         Enrollment;
     protected SchoolActor Admin => Actor(AdminUser);
 
+    /// <summary>A service on the doubles of this test. Services keep no state, so each use builds a new one.</summary>
+    protected TService Create<TService>()
+    {
+        return Store.Create<TService>(Activity, Access, Clock);
+    }
+
     protected SchoolActor Actor(Guid user) => new(user, Student, Teacher, Guid.NewGuid(), Clock.Now.AddSeconds(30));
 
     [SetUp]
@@ -26,7 +44,6 @@ public abstract class BusinessFixture
         Store = new(Clock);
         Activity = new();
         Access = new();
-        Service = Store.Create<SchoolService>(Activity, Access, Clock);
         School = Guid.NewGuid();
         AdminUser = Guid.NewGuid();
         Target = Guid.NewGuid();
@@ -109,7 +126,7 @@ public abstract class BusinessFixture
         SchoolRole role = SchoolRole.Teacher,
         Guid? operation = null
     ) =>
-        Service.IssueAsync(
+        Invitations.IssueAsync(
             School,
             operation ?? Guid.NewGuid(),
             new(Target, role, role == SchoolRole.Student ? "B" : null),

@@ -1,8 +1,11 @@
 namespace Vairas.SchoolManagement.Controllers;
 
 [Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}")]
-public sealed class SchoolPermissionsController(ISchoolSchedulingService service, ISchoolActorFactory actors)
-    : BaseApiController
+public sealed class SchoolPermissionsController(
+    ISchoolChangeService changes,
+    ISchoolChangeCoordinator coordinator,
+    ISchoolActorFactory actors
+) : BaseApiController
 {
     /// <summary>Platform operator grants SchoolRuleOwner to an Administrator or Assessor to a Teacher.</summary>
     [HttpPost("memberships/{membershipId:guid}/permissions")]
@@ -14,7 +17,7 @@ public sealed class SchoolPermissionsController(ISchoolSchedulingService service
         CancellationToken ct
     ) =>
         Ok(
-            await service.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("GrantPermission", membershipId, Permission: request.Permission),
@@ -35,7 +38,7 @@ public sealed class SchoolPermissionsController(ISchoolSchedulingService service
     {
         SchoolRules.Text(request.Reason, 500);
         return Ok(
-            await service.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("RevokePermission", grantId, Reason: request.Reason),
@@ -51,7 +54,7 @@ public sealed class SchoolPermissionsController(ISchoolSchedulingService service
         Guid schoolId,
         Guid operationId,
         CancellationToken ct
-    ) => Ok(await service.OutcomeAsync(schoolId, operationId, await actors.CreateAsync(HttpContext, ct), ct));
+    ) => Ok(await changes.OutcomeAsync(schoolId, operationId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Platform operator aborts only an intent with no local School commit; unknown Scheduling outcomes retain protection.</summary>
     [HttpPost("activation-operations/{operationId:guid}/abort")]
@@ -62,7 +65,7 @@ public sealed class SchoolPermissionsController(ISchoolSchedulingService service
         CancellationToken ct
     ) =>
         Ok(
-            await service.AbortAsync(
+            await coordinator.AbortAsync(
                 schoolId,
                 operationId,
                 request.Reason,
@@ -81,7 +84,7 @@ public sealed class SchoolPermissionsController(ISchoolSchedulingService service
         CancellationToken ct
     ) =>
         Ok(
-            await service.ChangeAsync(
+            await changes.ChangeAsync(
                 schoolId,
                 operation,
                 new("RemoveGroup", enrollmentId, request.ExpectedRevision, GroupId: request.GroupId),

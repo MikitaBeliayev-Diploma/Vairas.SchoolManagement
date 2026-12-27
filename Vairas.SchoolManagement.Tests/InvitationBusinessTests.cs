@@ -16,11 +16,11 @@ public sealed class InvitationBusinessTests : BusinessFixture
         Assert.That(repeat.Replayed, Is.True);
         Assert.That(Store.Rows.OfType<StudentEnrollment>(), Is.Empty);
         Assert.That(
-            (await Service.InvitationAsync(School, first.Resource.InvitationId, Actor(Target), default)).Status,
+            (await Invitations.InvitationAsync(School, first.Resource.InvitationId, Actor(Target), default)).Status,
             Is.EqualTo(InvitationStatus.Pending)
         );
         Error(
-            async () => await Service.InvitationAsync(School, first.Resource.InvitationId, Actor(Other), default),
+            async () => await Invitations.InvitationAsync(School, first.Resource.InvitationId, Actor(Other), default),
             "NOT_FOUND"
         );
     }
@@ -46,16 +46,19 @@ public sealed class InvitationBusinessTests : BusinessFixture
         Target = Other;
         await Issue();
         var own = Store.Rows.OfType<SchoolInvitation>().First().TargetUserId;
-        var page = await Service.MyInvitationsAsync(null, 2, null, Actor(own), default);
+        var page = await Invitations.MyInvitationsAsync(null, 2, null, Actor(own), default);
         Assert.That(page.Items.Count, Is.EqualTo(2));
         Assert.That(page.NextCursor, Is.Not.Null);
-        var next = await Service.MyInvitationsAsync(School, 2, page.NextCursor, Actor(own), default);
+        var next = await Invitations.MyInvitationsAsync(School, 2, page.NextCursor, Actor(own), default);
         Assert.That(next.Items.Count, Is.EqualTo(1));
         Assert.That(next.NextCursor, Is.Null);
         Assert.That(next.Items.All(x => x.TargetUserId == own), Is.True);
-        Error(async () => await Service.MyInvitationsAsync(null, 0, null, Actor(own), default), "VALIDATION_FAILED");
         Error(
-            async () => await Service.MyInvitationsAsync(null, 20, "invalid", Actor(own), default),
+            async () => await Invitations.MyInvitationsAsync(null, 0, null, Actor(own), default),
+            "VALIDATION_FAILED"
+        );
+        Error(
+            async () => await Invitations.MyInvitationsAsync(null, 20, "invalid", Actor(own), default),
             "VALIDATION_FAILED"
         );
     }
@@ -67,19 +70,20 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var id = issued.Resource.InvitationId;
         var op = Guid.NewGuid();
         var request = new RevokeInvitationRequest(1, " withdrawn ");
-        var result = await Service.RevokeAsync(School, id, op, request, Admin, default);
+        var result = await Invitations.RevokeAsync(School, id, op, request, Admin, default);
         Assert.That(result.Resource.Status, Is.EqualTo(InvitationStatus.Revoked));
-        Assert.That((await Service.RevokeAsync(School, id, op, request, Admin, default)).Replayed, Is.True);
+        Assert.That((await Invitations.RevokeAsync(School, id, op, request, Admin, default)).Replayed, Is.True);
         Error(
-            async () => await Service.RevokeAsync(School, id, Guid.NewGuid(), new(2, "again"), Admin, default),
+            async () => await Invitations.RevokeAsync(School, id, Guid.NewGuid(), new(2, "again"), Admin, default),
             "INVITATION_TERMINAL"
         );
         Error(
-            async () => await Service.RevokeAsync(School, id, op, new(1, "changed"), Admin, default),
+            async () => await Invitations.RevokeAsync(School, id, op, new(1, "changed"), Admin, default),
             "OPERATION_KEY_REUSE"
         );
         Error(
-            async () => await Service.RevokeAsync(School, id, Guid.NewGuid(), new(2, "foreign"), Actor(Other), default),
+            async () =>
+                await Invitations.RevokeAsync(School, id, Guid.NewGuid(), new(2, "foreign"), Actor(Other), default),
             "NOT_FOUND"
         );
     }
@@ -90,12 +94,14 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var i = await Issue();
         Clock.Now = Clock.Now.AddDays(2);
         Assert.That(
-            (await Service.InvitationAsync(School, i.Resource.InvitationId, Actor(Target), default)).EffectiveStatus,
+            (
+                await Invitations.InvitationAsync(School, i.Resource.InvitationId, Actor(Target), default)
+            ).EffectiveStatus,
             Is.EqualTo("Expired")
         );
         Error(
             async () =>
-                await Service.AcceptAsync(
+                await Acceptance.AcceptAsync(
                     School,
                     i.Resource.InvitationId,
                     Guid.NewGuid(),
@@ -107,7 +113,7 @@ public sealed class InvitationBusinessTests : BusinessFixture
         );
         Assert.That(
             (
-                await Service.RevokeAsync(
+                await Invitations.RevokeAsync(
                     School,
                     i.Resource.InvitationId,
                     Guid.NewGuid(),
@@ -130,7 +136,7 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var count = Store.Rows.Count;
         Error(
             async () =>
-                await Service.AcceptAsync(
+                await Acceptance.AcceptAsync(
                     School,
                     i.Resource.InvitationId,
                     Guid.NewGuid(),
@@ -150,7 +156,7 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var i = await Issue();
         Error(
             async () =>
-                await Service.AcceptAsync(
+                await Acceptance.AcceptAsync(
                     School,
                     i.Resource.InvitationId,
                     Guid.NewGuid(),
@@ -165,7 +171,7 @@ public sealed class InvitationBusinessTests : BusinessFixture
         );
         Error(
             async () =>
-                await Service.AcceptAsync(
+                await Acceptance.AcceptAsync(
                     School,
                     i.Resource.InvitationId,
                     Guid.NewGuid(),
@@ -184,29 +190,29 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var i = await Issue();
         var id = i.Resource.InvitationId;
         var op = Guid.NewGuid();
-        var first = await Service.AcceptAsync(School, id, op, new(1), Actor(Target), default);
+        var first = await Acceptance.AcceptAsync(School, id, op, new(1), Actor(Target), default);
         Assert.That(first.Outcome, Is.EqualTo("Completed"));
         Assert.That(first.ResultEnrollmentId, Is.Null);
         Assert.That(
-            (await Service.AcceptAsync(School, id, op, new(1), Actor(Target), default)).OperationId,
+            (await Acceptance.AcceptAsync(School, id, op, new(1), Actor(Target), default)).OperationId,
             Is.EqualTo(op)
         );
         Error(
-            async () => await Service.AcceptAsync(School, id, op, new(2), Actor(Target), default),
+            async () => await Acceptance.AcceptAsync(School, id, op, new(2), Actor(Target), default),
             "OPERATION_KEY_REUSE"
         );
         Clock.Now = Clock.Now.AddDays(2);
         Assert.That(
-            (await Service.AcceptAsync(School, id, Guid.NewGuid(), new(1), Actor(Target), default)).OperationId,
+            (await Acceptance.AcceptAsync(School, id, Guid.NewGuid(), new(1), Actor(Target), default)).OperationId,
             Is.EqualTo(op)
         );
         Assert.That(Store.Rows.OfType<SchoolMembership>().Count(x => x.UserId == Target), Is.EqualTo(1));
         Assert.That(
-            (await Service.InvitationAsync(School, id, Actor(Target), default)).AcceptanceState,
+            (await Invitations.InvitationAsync(School, id, Actor(Target), default)).AcceptanceState,
             Is.EqualTo("Completed")
         );
         Error(
-            async () => await Service.RevokeAsync(School, id, Guid.NewGuid(), new(2, "no"), Admin, default),
+            async () => await Invitations.RevokeAsync(School, id, Guid.NewGuid(), new(2, "no"), Admin, default),
             "INVITATION_TERMINAL"
         );
     }
@@ -217,18 +223,18 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var i = await Issue();
         var id = i.Resource.InvitationId;
         Error(
-            async () => await Service.AcceptAsync(School, id, Guid.NewGuid(), new(2), Actor(Target), default),
+            async () => await Acceptance.AcceptAsync(School, id, Guid.NewGuid(), new(2), Actor(Target), default),
             "REVISION_CONFLICT"
         );
         Activity.Inactive.Add(AdminUser);
         Error(
-            async () => await Service.AcceptAsync(School, id, Guid.NewGuid(), new(1), Actor(Target), default),
+            async () => await Acceptance.AcceptAsync(School, id, Guid.NewGuid(), new(1), Actor(Target), default),
             "ACCESS_DENIED"
         );
         Activity.Inactive.Clear();
         Store.Rows.OfType<SchoolMembership>().Single().EndedAt = Clock.Now;
         Error(
-            async () => await Service.AcceptAsync(School, id, Guid.NewGuid(), new(1), Actor(Target), default),
+            async () => await Acceptance.AcceptAsync(School, id, Guid.NewGuid(), new(1), Actor(Target), default),
             "ACCESS_DENIED"
         );
     }
@@ -238,18 +244,18 @@ public sealed class InvitationBusinessTests : BusinessFixture
     {
         var i = await Issue();
         var r = new SchoolAuthorityRequest(Target, Target, School, i.Resource.InvitationId, SchoolRole.Teacher, false);
-        var result = await Service.ProvisioningAsync(r, default);
+        var result = await Provisioning.ProvisioningAsync(r, default);
         Assert.That(result.Allowed, Is.True);
         Assert.That(result.InvitationId, Is.EqualTo(r.InvitationId));
         Assert.That(result.ValidUntil, Is.GreaterThan(Clock.Now));
         Assert.That(Activity.Calls, Is.Empty);
-        Assert.That((await Service.ProvisioningAsync(r with { TargetUserId = Other }, default)).Allowed, Is.False);
+        Assert.That((await Provisioning.ProvisioningAsync(r with { TargetUserId = Other }, default)).Allowed, Is.False);
         Assert.That(
-            (await Service.ProvisioningAsync(r with { Role = SchoolRole.Administrator }, default)).Allowed,
+            (await Provisioning.ProvisioningAsync(r with { Role = SchoolRole.Administrator }, default)).Allowed,
             Is.False
         );
         Clock.Now = Clock.Now.AddDays(2);
-        Assert.That((await Service.ProvisioningAsync(r, default)).Allowed, Is.False);
+        Assert.That((await Provisioning.ProvisioningAsync(r, default)).Allowed, Is.False);
     }
 
     [Test]
@@ -257,11 +263,14 @@ public sealed class InvitationBusinessTests : BusinessFixture
     {
         Access.PlatformOperatorUserIds = [Other];
         var r = new SchoolAuthorityRequest(Other, Target, School, null, SchoolRole.Administrator, true);
-        Assert.That((await Service.ProvisioningAsync(r, default)).Allowed, Is.False);
+        Assert.That((await Provisioning.ProvisioningAsync(r, default)).Allowed, Is.False);
         Store.Rows.OfType<SchoolMembership>().Single().EndedAt = Clock.Now;
-        Assert.That((await Service.ProvisioningAsync(r, default)).Allowed, Is.True);
-        Assert.That((await Service.ProvisioningAsync(r with { ActorUserId = Target }, default)).Allowed, Is.False);
-        Assert.That((await Service.ProvisioningAsync(r with { SchoolId = Guid.NewGuid() }, default)).Allowed, Is.False);
+        Assert.That((await Provisioning.ProvisioningAsync(r, default)).Allowed, Is.True);
+        Assert.That((await Provisioning.ProvisioningAsync(r with { ActorUserId = Target }, default)).Allowed, Is.False);
+        Assert.That(
+            (await Provisioning.ProvisioningAsync(r with { SchoolId = Guid.NewGuid() }, default)).Allowed,
+            Is.False
+        );
         Assert.That(Store.Commits, Is.Zero);
     }
 }

@@ -53,7 +53,7 @@ public sealed class InvitationPaginationTests : BusinessFixture
         string? cursor = null;
         do
         {
-            var page = await Service.MyInvitationsAsync(null, 2, cursor, Actor(Target), default);
+            var page = await Invitations.MyInvitationsAsync(null, 2, cursor, Actor(Target), default);
             Assert.That(page.Items, Has.Count.EqualTo(2));
             Assert.That(page.Items.All(x => x.TargetUserId == Target), Is.True);
             seen.AddRange(page.Items.Select(x => (x.SchoolId, x.InvitationId)));
@@ -93,8 +93,8 @@ public sealed class InvitationPaginationTests : BusinessFixture
             );
         }
 
-        var first = await Service.MyInvitationsAsync(School, 1, null, Actor(Target), default);
-        var second = await Service.MyInvitationsAsync(School, 1, first.NextCursor, Actor(Target), default);
+        var first = await Invitations.MyInvitationsAsync(School, 1, null, Actor(Target), default);
+        var second = await Invitations.MyInvitationsAsync(School, 1, first.NextCursor, Actor(Target), default);
         Assert.That(second.Items.Single().CreatedAt, Is.EqualTo(Clock.Now.AddSeconds(1)));
         Assert.That(Store.InvitationPages.Select(x => x.Returned), Is.EqualTo(new[] { 2, 2 }));
     }

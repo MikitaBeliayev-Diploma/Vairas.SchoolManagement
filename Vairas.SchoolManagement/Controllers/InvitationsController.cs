@@ -1,7 +1,11 @@
 namespace Vairas.SchoolManagement.Controllers;
 
 [Authorize(Policy = "SchoolEntry"), Route("api/v1/schools/{schoolId:guid}/invitations")]
-public sealed class InvitationsController(ISchoolService school, ISchoolActorFactory actors) : BaseApiController
+public sealed class InvitationsController(
+    IInvitationService invitations,
+    IInvitationAcceptanceService acceptance,
+    ISchoolActorFactory actors
+) : BaseApiController
 {
     /// <summary>List invitation metadata for the current school administrator; secrets are never returned.</summary>
     [HttpGet(Name = "listSchoolInvitations")]
@@ -12,7 +16,7 @@ public sealed class InvitationsController(ISchoolService school, ISchoolActorFac
         CancellationToken ct
     ) =>
         Ok(
-            await school.SchoolInvitationsAsync(
+            await invitations.SchoolInvitationsAsync(
                 schoolId,
                 limit ?? 20,
                 cursor,
@@ -30,7 +34,7 @@ public sealed class InvitationsController(ISchoolService school, ISchoolActorFac
         CancellationToken ct
     )
     {
-        var result = await school.IssueAsync(
+        var result = await invitations.IssueAsync(
             schoolId,
             operation,
             request,
@@ -45,7 +49,7 @@ public sealed class InvitationsController(ISchoolService school, ISchoolActorFac
     /// <summary>Read an invitation as its target or a currently authorized issuer.</summary>
     [HttpGet("{invitationId:guid}", Name = "getInvitation")]
     public async Task<ActionResult<InvitationResponse>> Get(Guid schoolId, Guid invitationId, CancellationToken ct) =>
-        Ok(await school.InvitationAsync(schoolId, invitationId, await actors.CreateAsync(HttpContext, ct), ct));
+        Ok(await invitations.InvitationAsync(schoolId, invitationId, await actors.CreateAsync(HttpContext, ct), ct));
 
     /// <summary>Accept as the exact target; new effective membership/enrollment returns 503 before effects until Scheduling gate exists.</summary>
     [HttpPost("{invitationId:guid}/accept", Name = "acceptInvitation")]
@@ -57,7 +61,7 @@ public sealed class InvitationsController(ISchoolService school, ISchoolActorFac
         CancellationToken ct
     ) =>
         Ok(
-            await school.AcceptAsync(
+            await acceptance.AcceptAsync(
                 schoolId,
                 invitationId,
                 operation,
@@ -77,7 +81,7 @@ public sealed class InvitationsController(ISchoolService school, ISchoolActorFac
         CancellationToken ct
     ) =>
         Ok(
-            await school.RevokeAsync(
+            await invitations.RevokeAsync(
                 schoolId,
                 invitationId,
                 operation,

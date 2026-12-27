@@ -42,13 +42,16 @@ public sealed class EligibilityBusinessTests : BusinessFixture
             }
         );
         Assert.That(
-            (await Service.ParticipantsAsync(School, Group, null, from, to, default)).Participants.Count,
+            (await Eligibility.ParticipantsAsync(School, Group, null, from, to, default)).Participants.Count,
             Is.EqualTo(1)
         );
-        Error(async () => await Service.ParticipantsAsync(School, Group, 99, from, to, default), "NOT_FOUND");
-        Error(async () => await Service.ParticipantsAsync(School, Group, null, to, from, default), "VALIDATION_FAILED");
+        Error(async () => await Eligibility.ParticipantsAsync(School, Group, 99, from, to, default), "NOT_FOUND");
         Error(
-            async () => await Service.ParticipantsAsync(School, Group, null, from.AddDays(-2), to, default),
+            async () => await Eligibility.ParticipantsAsync(School, Group, null, to, from, default),
+            "VALIDATION_FAILED"
+        );
+        Error(
+            async () => await Eligibility.ParticipantsAsync(School, Group, null, from.AddDays(-2), to, default),
             "GROUP_INTERVAL_INVALID"
         );
         Store.Rows.Add(
@@ -60,11 +63,11 @@ public sealed class EligibilityBusinessTests : BusinessFixture
             }
         );
         Error(
-            async () => await Service.ParticipantsAsync(School, Group, null, from, to, default),
+            async () => await Eligibility.ParticipantsAsync(School, Group, null, from, to, default),
             "DEPENDENCY_UNAVAILABLE"
         );
         Assert.That(
-            (await Service.ParticipantsAsync(School, Group, 1, from, to, default)).Participants.Count,
+            (await Eligibility.ParticipantsAsync(School, Group, 1, from, to, default)).Participants.Count,
             Is.EqualTo(1)
         );
     }
@@ -91,7 +94,8 @@ public sealed class EligibilityBusinessTests : BusinessFixture
         }
 
         Error(
-            async () => await Service.ParticipantsAsync(School, Group, 1, Clock.Now, Clock.Now.AddHours(1), default),
+            async () =>
+                await Eligibility.ParticipantsAsync(School, Group, 1, Clock.Now, Clock.Now.AddHours(1), default),
             "AMBIGUOUS_PARTICIPANT"
         );
     }
@@ -104,20 +108,23 @@ public sealed class EligibilityBusinessTests : BusinessFixture
         Member(Other, SchoolRole.Teacher);
         Activity.Bindings[Student] = new("Student", Student, Target, true);
         Activity.Bindings[Teacher] = new("Teacher", Teacher, Other, true);
-        var result = await Service.EligibilityAsync(School, Enrollment, Target, Teacher, default);
+        var result = await Eligibility.EligibilityAsync(School, Enrollment, Target, Teacher, default);
         Assert.That(result.Active, Is.True);
         Assert.That(result.TeacherAllowed, Is.True);
-        Assert.That((await Service.EligibilityAsync(School, Enrollment, Other, Teacher, default)).Active, Is.True);
-        Assert.That((await Service.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default)).Active, Is.True);
+        Assert.That((await Eligibility.EligibilityAsync(School, Enrollment, Other, Teacher, default)).Active, Is.True);
+        Assert.That(
+            (await Eligibility.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default)).Active,
+            Is.True
+        );
         Activity.Inactive.Add(Target);
         Error(
-            async () => await Service.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default),
+            async () => await Eligibility.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default),
             "ACCESS_DENIED"
         );
         Activity.Inactive.Clear();
         Activity.Bindings[Student] = new("Student", Student, Target, false);
         Error(
-            async () => await Service.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default),
+            async () => await Eligibility.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default),
             "ACCESS_DENIED"
         );
     }
@@ -131,9 +138,12 @@ public sealed class EligibilityBusinessTests : BusinessFixture
         Member(Target, SchoolRole.Student);
         Activity.Bindings[Student] = new("Student", Student, Target, true);
         Activity.Bindings[Teacher] = new("Teacher", Teacher, Other, true);
-        Assert.That((await Service.EligibilityAsync(School, Enrollment, Target, Teacher, default)).Active, Is.False);
+        Assert.That(
+            (await Eligibility.EligibilityAsync(School, Enrollment, Target, Teacher, default)).Active,
+            Is.False
+        );
         Error(
-            async () => await Service.EligibilityAsync(School, Enrollment, Guid.NewGuid(), Teacher, default),
+            async () => await Eligibility.EligibilityAsync(School, Enrollment, Guid.NewGuid(), Teacher, default),
             "NOT_FOUND"
         );
         Store.Rows.Add(
@@ -144,7 +154,10 @@ public sealed class EligibilityBusinessTests : BusinessFixture
                 Status = OperationStatus.Pending,
             }
         );
-        Error(async () => await Service.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default), "NOT_FOUND");
+        Error(
+            async () => await Eligibility.EligibilityAsync(School, Enrollment, AdminUser, Teacher, default),
+            "NOT_FOUND"
+        );
     }
 
     [Test]

@@ -131,11 +131,9 @@ public sealed class SchoolIntegrationTests
             .AddPersistence(_ => env.SchoolRuntime)
             .BuildServiceProvider();
         await using var services = persistence.CreateAsyncScope();
-        var service = ActivatorUtilities.CreateInstance<SchoolService>(
+        var service = ActivatorUtilities.CreateInstance<UserDeactivationService>(
             services.ServiceProvider,
-            new MemoryActivity { Profiles = new(user, "Inactive", 2, null, Guid.NewGuid(), null) },
-            new SchoolAccessOptions(),
-            TimeProvider.System
+            new MemoryActivity { Profiles = new(user, "Inactive", 2, null, Guid.NewGuid(), null) }
         );
         var message = new UserDeactivatedEvent(Guid.NewGuid(), user, 2, DateTimeOffset.UtcNow, new string('d', 64));
         Assert.That(
@@ -357,7 +355,7 @@ public sealed class SchoolIntegrationTests
         var school = await env.SeedSchool(targetTeacher: true);
         var other = await env.SeedSchool();
         using var scope = env.Factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<ISchoolSchedulingService>();
+        var service = scope.ServiceProvider.GetRequiredService<ISchedulingReferenceService>();
         var allowed = await service.PlanningReferencesAsync(new(school, env.Administrator.UserId, [], [], []), default);
         Assert.That(allowed.Allowed, Is.True);
         // An identifier that is not this school's enrollment or group is denied without saying whether it exists elsewhere.
