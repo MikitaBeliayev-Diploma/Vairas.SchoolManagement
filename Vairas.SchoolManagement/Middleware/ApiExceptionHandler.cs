@@ -1,11 +1,10 @@
-using Microsoft.AspNetCore.Diagnostics;
-using Vairas.SchoolManagement.Business;
-using Vairas.SchoolManagement.Persistance;
 namespace Vairas.SchoolManagement.Middleware;
 
 /// <summary>
-/// Maps application exception categories to HTTP problem responses. Provider-specific database failures are translated
-/// at the persistence boundary (<see cref="DatabaseExceptionTranslator"/>) and never classified here.
+/// Answers every failure of a request as a problem. A refusal of the service gets the status of its kind and names
+/// its reason in the title. The code depends on who asked: a public route answers the code of the kind and the code
+/// of the reason beside it, an internal route answers the code of the reason, because the calling service acts on
+/// it. Anything else, a failure of the database included, is a 500 without details.
 /// </summary>
 public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
@@ -17,30 +16,32 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             logger.LogInformation("Request canceled by the client");
             return true;
         }
+
         var (status, code, title) = exception switch
         {
-            BusinessException e => (StatusOf(e), e.Code, e.Message),
-            _ => (500, "INTERNAL_ERROR", "An unexpected error occurred.")
+            VairasBaseException refusal => (
+                refusal.ToStatusCode(),
+                http.IsInternalRoute() ? refusal.Reason.Code : refusal.ToErrorCode(),
+                refusal.Message
+            ),
+            _ => (
+                StatusCodes.Status500InternalServerError,
+                ApiErrorCodes.InternalError,
+                ApiConstants.UnexpectedErrorTitle
+            ),
         };
-        // Never log exception messages: database/dependency errors can contain private parameters.
-        var failure = exception as PersistenceFailureException ?? exception.InnerException as PersistenceFailureException;
-        logger.Log(status >= 500 ? LogLevel.Error : LogLevel.Warning,
-            "Request failed: {Code}; exception type {ExceptionType}; sqlstate {SqlState}; constraint {Constraint}",
-            code, exception.GetType().Name, failure?.SqlState, failure?.Constraint);
-        await http.WriteProblemAsync(status, code, title, ct, (exception as InvalidFieldsException)?.Fields);
+
+        // The whole exception goes to the log; the client only ever sees the status, the code and the title.
+        logger.Log(
+            status >= StatusCodes.Status500InternalServerError ? LogLevel.Error : LogLevel.Warning,
+            exception,
+            "Request failed: {Code}, reason {Reason}, correlation {CorrelationId}",
+            code,
+            (exception as VairasBaseException)?.Reason.Code,
+            CorrelationMiddleware.GetId(http)
+        );
+        var reason = exception is VairasBaseException named && !http.IsInternalRoute() ? named.Reason.Code : null;
+        await http.WriteProblemAsync(status, code, title, ct, reason, (exception as BadRequestException)?.Fields);
         return true;
     }
-
-    private static int StatusOf(BusinessException exception) => exception switch
-    {
-        BadRequestException or InvalidFieldsException => StatusCodes.Status400BadRequest,
-        UnauthorizedException => StatusCodes.Status401Unauthorized,
-        ForbiddenException => StatusCodes.Status403Forbidden,
-        NotFoundException => StatusCodes.Status404NotFound,
-        ConflictException => StatusCodes.Status409Conflict,
-        UnprocessableEntityException => StatusCodes.Status422UnprocessableEntity,
-        ServiceUnavailableException => StatusCodes.Status503ServiceUnavailable,
-        GoneException => StatusCodes.Status410Gone,
-        _ => StatusCodes.Status500InternalServerError
-    };
 }

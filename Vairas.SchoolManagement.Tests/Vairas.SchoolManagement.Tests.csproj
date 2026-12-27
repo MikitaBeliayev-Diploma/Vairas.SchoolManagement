@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Vairas.SchoolManagement/Vairas.SchoolManagement.csproj" />
+    <ProjectReference Include="../Vairas.SchoolManagement.Business.Tests/Vairas.SchoolManagement.Business.Tests.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15"  />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1"  />
     <PackageReference Include="NUnit" Version="4.4.0"  />
@@ -18,6 +19,6 @@
     <ProjectReference Include="../../Vairas.UserManagement/Vairas.UserManagement/Vairas.UserManagement.csproj" Aliases="UserManagement" Condition="'$(EnableServiceIntegrationTests)' == 'true'" />
   </ItemGroup>
   <ItemGroup Condition="'$(EnableServiceIntegrationTests)' != 'true'">
-    <Compile Remove="IntegrationEnvironment.cs;SchoolIntegrationTests.cs;TestUser.cs;ConfiguredFactory.cs" />
+    <Compile Remove="Api/**;Database/SchoolDatabaseTests.cs;SharedTestEnvironment.cs;Infrastructure/IntegrationTestBase.cs;Infrastructure/IntegrationEnvironment.cs;Infrastructure/IntegrationBridge.cs;Infrastructure/TestUser.cs;Infrastructure/ConfiguredFactory.cs;Infrastructure/ServiceUsings.cs" />
   </ItemGroup>
 </Project>

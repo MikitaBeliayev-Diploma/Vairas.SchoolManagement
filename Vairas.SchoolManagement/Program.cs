@@ -1,35 +1,27 @@
-using Vairas.SchoolManagement.Configuration;
-using Vairas.SchoolManagement.Middleware;
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.AddJsonLogging();
-builder.Services
-    .AddSchoolOptions(builder.Configuration)
-    .AddStrictJsonSerialization()
-    .AddExceptionHandling()
-    .AddOpenApiDocument()
-    .AddSchoolDatabase()
-    .AddSchoolServices()
-    .AddDependencyHttpClients()
-    .AddMessageBroker()
-    .AddBearerAuthentication()
-    .AddEntryAuthorization()
-    .AddServiceHealthChecks()
-    .AddServiceTelemetry(builder.Configuration);
+
+// The connection string is read when it is first needed, so a host built for a test can still replace the
+// configuration. DatabaseOptionsValidator stops the service at startup when it is missing.
+builder
+    .Services.AddBusiness()
+    .AddPersistence(provider => provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.SchoolManagement)
+    .AddApi(builder.Configuration);
 
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationMiddleware>();
 app.UseExceptionHandler();
-app.UseStatusCodePages(status => status.HttpContext.WriteProblemAsync(status.HttpContext.Response.StatusCode, "HTTP_ERROR", "The request could not be completed."));
+app.UseProblemStatusCodePages();
 app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseAuthentication();
-app.Use((http, next) => Vairas.Delegation.ReadPreviewDelegation.EnforceAsync(http, next, "school-management"));
+app.UseMiddleware<ReadPreviewDelegationMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.MapServiceHealthChecks();
 app.MapOpenApiDocument();
+
 app.Run();
 
 public partial class Program;
