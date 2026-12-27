@@ -3,17 +3,17 @@ namespace Vairas.SchoolManagement.Business.Interfaces;
 /// <summary>Invitations to join a school: issuing, reading and revoking them.</summary>
 public interface IInvitationService
 {
-    Task<MutationResponse<InvitationResponse>> IssueAsync(
+    Task<MutationDto<InvitationDto>> IssueAsync(
         Guid school,
         Guid operation,
-        IssueInvitationRequest request,
+        IssueInvitationCommand request,
         SchoolActor actor,
         CancellationToken ct
     );
 
-    Task<InvitationResponse> InvitationAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct);
+    Task<InvitationDto> InvitationAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct);
 
-    Task<InvitationListResponse> SchoolInvitationsAsync(
+    Task<InvitationListDto> SchoolInvitationsAsync(
         Guid school,
         int limit,
         string? cursor,
@@ -21,7 +21,7 @@ public interface IInvitationService
         CancellationToken ct
     );
 
-    Task<InvitationListResponse> MyInvitationsAsync(
+    Task<InvitationListDto> MyInvitationsAsync(
         Guid? school,
         int limit,
         string? cursor,
@@ -29,11 +29,11 @@ public interface IInvitationService
         CancellationToken ct
     );
 
-    Task<MutationResponse<InvitationResponse>> RevokeAsync(
+    Task<MutationDto<InvitationDto>> RevokeAsync(
         Guid school,
         Guid id,
         Guid operation,
-        RevokeInvitationRequest request,
+        RevokeInvitationCommand request,
         SchoolActor actor,
         CancellationToken ct
     );

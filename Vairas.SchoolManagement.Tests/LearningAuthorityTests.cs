@@ -42,7 +42,7 @@ public sealed class LearningAuthorityTests : BusinessFixture
             }
         );
 
-    private Task<LearningAuthorityResponse> Read() =>
+    private Task<LearningAuthorityDto> Read() =>
         Learning.AuthorityAsync(new(School, Target, Enrollment, Teacher), default);
 
     [Test]

@@ -122,10 +122,7 @@ public abstract class BusinessFixture
         return g;
     }
 
-    protected Task<MutationResponse<InvitationResponse>> Issue(
-        SchoolRole role = SchoolRole.Teacher,
-        Guid? operation = null
-    ) =>
+    protected Task<MutationDto<InvitationDto>> Issue(SchoolRole role = SchoolRole.Teacher, Guid? operation = null) =>
         Invitations.IssueAsync(
             School,
             operation ?? Guid.NewGuid(),

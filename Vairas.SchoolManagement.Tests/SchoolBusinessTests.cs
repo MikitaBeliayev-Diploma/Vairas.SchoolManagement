@@ -44,7 +44,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     public async Task Rename_checks_revision_replays_and_conflicts()
     {
         var op = Guid.NewGuid();
-        var r = new RenameRequest(1, " New school ");
+        var r = new RenameSchoolCommand(1, " New school ");
         Assert.That((await Schools.RenameSchoolAsync(School, op, r, Admin, default)).Resource.Revision, Is.EqualTo(2));
         Assert.That((await Schools.RenameSchoolAsync(School, op, r, Admin, default)).Replayed, Is.True);
         Error(
@@ -61,7 +61,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     public async Task Branch_lifecycle_normalization_and_replay()
     {
         var op = Guid.NewGuid();
-        var request = new CreateBranchRequest(" Branch ", " Address ", " City ", " Code ", "lt");
+        var request = new SaveBranchCommand(" Branch ", " Address ", " City ", " Code ", "lt");
         var created = await Branches.SaveBranchAsync(School, null, op, request, null, Admin, default);
         Assert.That(created.Resource.CountryCode, Is.EqualTo("LT"));
         Assert.That(
@@ -132,7 +132,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
     public async Task Empty_group_has_retained_empty_basis_and_name_updates_only()
     {
         var op = Guid.NewGuid();
-        var request = new CreateGroupRequest("Group");
+        var request = new SaveGroupCommand("Group");
         var created = await Groups.SaveGroupAsync(School, null, op, request, null, Admin, default);
         var id = created.Resource.GroupId;
         Assert.That(Store.Rows.OfType<GroupRosterRevision>().Single().MembershipRevision, Is.EqualTo(1));
@@ -143,7 +143,7 @@ public sealed class SchoolBusinessTests : BusinessFixture
         Assert.That((await Groups.GroupsAsync(School, Admin, default)).Count, Is.EqualTo(1));
         Assert.That((await Groups.GroupAsync(School, id, Admin, default)).Name, Is.EqualTo("Group"));
         var update = Guid.NewGuid();
-        var renamed = new CreateGroupRequest("Renamed");
+        var renamed = new SaveGroupCommand("Renamed");
         Assert.That(
             (await Groups.SaveGroupAsync(School, id, update, renamed, 1, Admin, default)).Resource.Revision,
             Is.EqualTo(2)

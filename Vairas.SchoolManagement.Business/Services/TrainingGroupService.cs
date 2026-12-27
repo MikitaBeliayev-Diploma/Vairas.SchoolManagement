@@ -11,7 +11,7 @@ public sealed class TrainingGroupService(
     SchoolAccessOptions access
 ) : ITrainingGroupService
 {
-    public async Task<IReadOnlyList<GroupResponse>> GroupsAsync(Guid school, SchoolActor actor, CancellationToken ct)
+    public async Task<IReadOnlyList<GroupDto>> GroupsAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
         var now = await unitOfWork.NowAsync(ct);
@@ -21,7 +21,7 @@ public sealed class TrainingGroupService(
             || await admission.FindAdministratorAsync(actor.UserId, now, ct) is not null
         )
         {
-            return groups.Select(SchoolRules.Group).OrderBy(x => x.GroupId).ToArray();
+            return groups.Select(x => x.ToDto()).OrderBy(x => x.GroupId).ToArray();
         }
 
         var roles = await membershipRepository.ListOfUserAsync(actor.UserId, ct);
@@ -52,14 +52,10 @@ public sealed class TrainingGroupService(
                     .Select(x => x.GroupId)
             );
         }
-        return groups
-            .Where(x => visible.Contains(x.GroupId))
-            .Select(SchoolRules.Group)
-            .OrderBy(x => x.GroupId)
-            .ToArray();
+        return groups.Where(x => visible.Contains(x.GroupId)).Select(x => x.ToDto()).OrderBy(x => x.GroupId).ToArray();
     }
 
-    public async Task<GroupResponse> GroupAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
+    public async Task<GroupDto> GroupAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
@@ -68,16 +64,16 @@ public sealed class TrainingGroupService(
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
-        return SchoolRules.Group(
+        return (
             await trainingGroupRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound)
-        );
+        ).ToDto();
     }
 
-    public async Task<MutationResponse<GroupResponse>> SaveGroupAsync(
+    public async Task<MutationDto<GroupDto>> SaveGroupAsync(
         Guid school,
         Guid? id,
         Guid operation,
-        CreateGroupRequest request,
+        SaveGroupCommand request,
         long? expected,
         SchoolActor actor,
         CancellationToken ct
@@ -100,14 +96,14 @@ public sealed class TrainingGroupService(
             SchoolRules.Optional(request.CategoryCode, 20)
         );
         var command = id.HasValue ? "RenameGroup" : "CreateGroup";
-        var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
+        var fingerprint = CommandRules.Fingerprint(command, id, new { request, expected }, actor);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
         var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         var target = prior != null ? prior.TargetId : id;
         var row = target is Guid groupId ? await trainingGroupRepository.FindAsync(groupId, ct) : null;
         if (prior is not null)
         {
-            return new(operation, SchoolRules.Group(row ?? throw new NotFoundException(FailureReasons.NotFound)), true);
+            return new(operation, (row ?? throw new NotFoundException(FailureReasons.NotFound)).ToDto(), true);
         }
 
         if (id.HasValue)
@@ -145,14 +141,14 @@ public sealed class TrainingGroupService(
             row.Revision
         );
         await journal.CommitAsync(transaction, actor, ct);
-        return new(operation, SchoolRules.Group(row), false);
+        return new(operation, row.ToDto(), false);
     }
 
     /// <summary>A new group starts now, in an active branch if it names one, with the first revision of an empty roster.</summary>
     private async Task<TrainingGroup> AddGroupAsync(
         Guid school,
         Guid operation,
-        CreateGroupRequest request,
+        SaveGroupCommand request,
         CancellationToken ct
     )
     {

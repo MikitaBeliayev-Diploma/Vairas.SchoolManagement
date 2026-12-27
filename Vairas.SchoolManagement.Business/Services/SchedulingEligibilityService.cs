@@ -11,7 +11,7 @@ public sealed class SchedulingEligibilityService(
     TimeProvider clock
 ) : ISchedulingEligibilityService
 {
-    public async Task<ParticipantsResponse> ParticipantsAsync(
+    public async Task<ParticipantsDto> ParticipantsAsync(
         Guid school,
         Guid group,
         long? revision,
@@ -70,10 +70,7 @@ public sealed class SchedulingEligibilityService(
             group,
             school,
             selected,
-            eligible
-                .Select(x => new ParticipantResponse(x.EnrollmentId, x.StudentId))
-                .OrderBy(x => x.EnrollmentId)
-                .ToArray()
+            eligible.Select(x => new ParticipantDto(x.EnrollmentId, x.StudentId)).OrderBy(x => x.EnrollmentId).ToArray()
         );
     }
 
@@ -82,7 +79,7 @@ public sealed class SchedulingEligibilityService(
     /// two reads, so no transaction is open during those calls, and the second read refuses an enrollment that has
     /// changed in between. The whole answer has thirty seconds.
     /// </summary>
-    public async Task<EligibilityResponse> EligibilityAsync(
+    public async Task<EligibilityDto> EligibilityAsync(
         Guid school,
         Guid enrollment,
         Guid actor,

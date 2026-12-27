@@ -19,7 +19,7 @@ public sealed class UserDeactivationService(
     /// An event is processed once: the same event again gets the outcome recorded for it. A review is raised in
     /// every school for each membership and each active enrollment the deactivated user still has there.
     /// </summary>
-    public async Task<DeactivationOutcome> ConsumeUserDeactivatedAsync(
+    public async Task<DeactivationOutcomeDto> ConsumeUserDeactivatedAsync(
         UserDeactivatedEvent message,
         CancellationToken ct
     )
@@ -60,7 +60,7 @@ public sealed class UserDeactivationService(
         return await RecordProcessedAsync(message, raised > 0 ? "ReviewsRaised" : "NoActiveRelationships", raised, ct);
     }
 
-    private async Task<DeactivationOutcome?> FindProcessedAsync(UserDeactivatedEvent message, CancellationToken ct)
+    private async Task<DeactivationOutcomeDto?> FindProcessedAsync(UserDeactivatedEvent message, CancellationToken ct)
     {
         await using var transaction = await unitOfWork.BeginSharedTransactionAsync(false, ct);
         var prior = await integrationInboxRepository.FindAsync(message.EventId, ct);
@@ -132,7 +132,7 @@ public sealed class UserDeactivationService(
     }
 
     /// <summary>If the same event was processed at the same time, the outcome recorded first is the answer.</summary>
-    private async Task<DeactivationOutcome> RecordProcessedAsync(
+    private async Task<DeactivationOutcomeDto> RecordProcessedAsync(
         UserDeactivatedEvent message,
         string outcome,
         int raised,

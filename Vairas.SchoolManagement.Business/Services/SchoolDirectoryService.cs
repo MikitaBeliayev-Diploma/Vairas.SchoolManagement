@@ -7,7 +7,7 @@ public sealed class SchoolDirectoryService(
     IUserActivity activity
 ) : ISchoolDirectoryService
 {
-    public async Task<IReadOnlyList<TeacherResourceResponse>> TeachersAsync(
+    public async Task<IReadOnlyList<TeacherResourceDto>> TeachersAsync(
         Guid school,
         SchoolActor actor,
         CancellationToken ct
@@ -16,7 +16,7 @@ public sealed class SchoolDirectoryService(
         await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         var now = await unitOfWork.NowAsync(ct);
         var members = await membershipRepository.ListInRoleAsync(SchoolRole.Teacher, ct);
-        var result = new List<TeacherResourceResponse>();
+        var result = new List<TeacherResourceDto>();
         foreach (var member in members.Where(x => SchoolRules.Effective(x, now)))
         {
             var profile = await activity.RoleProfilesAsync(member.UserId, ct);
@@ -28,7 +28,7 @@ public sealed class SchoolDirectoryService(
         return result;
     }
 
-    public async Task<IReadOnlyList<MembershipResponse>> MembershipsAsync(
+    public async Task<IReadOnlyList<MembershipDto>> MembershipsAsync(
         Guid school,
         SchoolActor actor,
         CancellationToken ct
@@ -36,17 +36,13 @@ public sealed class SchoolDirectoryService(
     {
         await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         return (await membershipRepository.ListAsync(ct))
-            .Select(x => new MembershipResponse(x.MembershipId, x.UserId, x.Role, x.StartedAt, x.EndedAt, x.Revision))
+            .Select(x => new MembershipDto(x.MembershipId, x.UserId, x.Role, x.StartedAt, x.EndedAt, x.Revision))
             .ToArray();
     }
 
     /// <summary>Names of the people of the school for its current administrator only; a platform operator without an
     /// administrator membership is not told names. The membership snapshot closes before User Management is asked.</summary>
-    public async Task<IReadOnlyList<SchoolPersonResponse>> PeopleAsync(
-        Guid school,
-        SchoolActor actor,
-        CancellationToken ct
-    )
+    public async Task<IReadOnlyList<SchoolPersonDto>> PeopleAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
         IReadOnlyList<SchoolMembership> memberships;
         DateTimeOffset now;
@@ -68,7 +64,7 @@ public sealed class SchoolDirectoryService(
 
         var names = await activity.NamesAsync(users, ct);
         return names
-            .Select(n => new SchoolPersonResponse(
+            .Select(n => new SchoolPersonDto(
                 n.UserId,
                 n.FirstName,
                 n.LastName,

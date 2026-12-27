@@ -22,23 +22,23 @@ public sealed class SchoolChangeService(
     /// sent again continues the change it already recorded. The owners of the people and of the programme it names
     /// are asked before anything is recorded, outside a transaction.
     /// </summary>
-    public async Task<SchoolChangeResponse> ChangeAsync(
+    public async Task<SchoolChangeDto> ChangeAsync(
         Guid school,
         Guid operation,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
     {
         SchoolRules.Id(school);
         SchoolRules.Id(operation);
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         if (!scheduling.Enabled)
         {
             throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
         }
 
-        var fingerprint = SchoolRules.Fingerprint("Coordinate:" + request.Kind, request.TargetId, request, actor);
+        var fingerprint = CommandRules.Fingerprint("Coordinate:" + request.Kind, request.TargetId, request, actor);
         await activity.RequireActiveAsync(actor.UserId, ct);
         if (await IsRecordedAsync(school, operation, request, fingerprint, actor, ct))
         {
@@ -73,7 +73,7 @@ public sealed class SchoolChangeService(
     private async Task<bool> IsRecordedAsync(
         Guid school,
         Guid operation,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         string fingerprint,
         SchoolActor actor,
         CancellationToken ct
@@ -107,7 +107,7 @@ public sealed class SchoolChangeService(
     }
 
     /// <summary>The user behind the student or the teacher the command names; the teacher wins when both are named.</summary>
-    private async Task<Guid?> BoundUserAsync(SchoolChangeRequest request, CancellationToken ct)
+    private async Task<Guid?> BoundUserAsync(SchoolChangeCommand request, CancellationToken ct)
     {
         Guid? userId = null;
         if (request.StudentId is Guid studentId)
@@ -139,9 +139,9 @@ public sealed class SchoolChangeService(
     /// The role and the category come from the invitation and the person from the actor, whatever the request said.
     /// Whoever issued the invitation must still be an active user, and the actor needs the profile of the role.
     /// </summary>
-    private async Task<SchoolChangeRequest> WithInvitationAsync(
+    private async Task<SchoolChangeCommand> WithInvitationAsync(
         Guid school,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -174,7 +174,7 @@ public sealed class SchoolChangeService(
     /// A learner joins a group under a programme version that Scheduling confirms for that group. A group of another
     /// school, or none, is refused here, before Scheduling is asked anything about it (AC-006).
     /// </summary>
-    private async Task RequireProgrammeOfGroupAsync(Guid school, SchoolChangeRequest request, CancellationToken ct)
+    private async Task RequireProgrammeOfGroupAsync(Guid school, SchoolChangeCommand request, CancellationToken ct)
     {
         if (request.Kind != "AssignGroup")
         {
@@ -198,7 +198,7 @@ public sealed class SchoolChangeService(
     }
 
     /// <summary>An enrollment ends as completed only while LearningTracking confirms the learner has completed it.</summary>
-    private async Task RequireCompletionAsync(Guid school, SchoolChangeRequest request, CancellationToken ct)
+    private async Task RequireCompletionAsync(Guid school, SchoolChangeCommand request, CancellationToken ct)
     {
         if (request.Kind != "EndEnrollment" || request.Status != "Completed")
         {
@@ -216,7 +216,7 @@ public sealed class SchoolChangeService(
     /// <summary>Permissions are the platform operator's to give, and only to a user who is still active.</summary>
     private async Task RequireActiveGranteeAsync(
         Guid school,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -247,7 +247,7 @@ public sealed class SchoolChangeService(
     private async Task RecordAsync(
         Guid school,
         Guid operation,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         string fingerprint,
         SchoolActor actor,
         CancellationToken ct
@@ -318,14 +318,14 @@ public sealed class SchoolChangeService(
         await transaction.CommitAsync(ct);
     }
 
-    public async Task<SchoolChangeResponse> OutcomeAsync(
+    public async Task<SchoolChangeDto> OutcomeAsync(
         Guid school,
         Guid operation,
         SchoolActor actor,
         CancellationToken ct
     )
     {
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
         var row = await operationRepository.FindCoordinationAsync(operation, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
@@ -334,10 +334,10 @@ public sealed class SchoolChangeService(
             throw new NotFoundException(FailureReasons.NotFound);
         }
 
-        return SchoolChangeMappings.Response(row);
+        return row.ToDto();
     }
 
-    public async Task<SchedulingDecision> DecisionAsync(Guid school, Guid operation, CancellationToken ct)
+    public async Task<SchedulingDecisionDto> DecisionAsync(Guid school, Guid operation, CancellationToken ct)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
         var row = await operationRepository.FindCoordinationAsync(operation, ct)

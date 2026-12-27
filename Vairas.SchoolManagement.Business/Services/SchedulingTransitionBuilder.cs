@@ -17,7 +17,7 @@ public sealed class SchedulingTransitionBuilder(
     /// </summary>
     public async Task<SchedulingTransition> BuildAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -85,9 +85,9 @@ public sealed class SchedulingTransitionBuilder(
     /// For the member of staff or the learner whose membership ends, finds the teacher or student profile Scheduling
     /// plans with: the one among the school's teachers or learners that is bound to the same user.
     /// </summary>
-    public async Task<SchoolChangeRequest> ResolveMembershipResourceAsync(
+    public async Task<SchoolChangeCommand> ResolveMembershipResourceAsync(
         Guid school,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -130,7 +130,7 @@ public sealed class SchedulingTransitionBuilder(
     /// </summary>
     private async Task<SchedulingRosterChange[]> RostersOfPlannedLessonsAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid groupId,
         CancellationToken ct
     )
@@ -156,7 +156,7 @@ public sealed class SchedulingTransitionBuilder(
                 )
                 .Select(x => enrollments.Single(e => e.EnrollmentId == x.EnrollmentId))
                 .Where(e => SchoolRules.Covers(e.StartedAt, e.EndedAt, lesson.StartsAt, lesson.EndsAt))
-                .Select(e => new SchedulingParticipant(e.EnrollmentId, e.StudentId))
+                .Select(e => new SchedulingParticipantDto(e.EnrollmentId, e.StudentId))
                 .ToList();
             if (request.Kind == "AssignGroup")
             {
@@ -195,7 +195,7 @@ public sealed class SchedulingTransitionBuilder(
     /// </summary>
     private async Task<(SchoolMembership Member, Guid[] Candidates)> ReadMemberAndProfilesAsync(
         Guid school,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         SchoolActor actor,
         CancellationToken ct
     )

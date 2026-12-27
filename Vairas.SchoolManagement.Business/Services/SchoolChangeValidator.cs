@@ -17,7 +17,7 @@ public sealed class SchoolChangeValidator(
     /// </summary>
     public async Task ValidateAsync(
         Guid schoolId,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid actorUserId,
         DateTimeOffset now,
         CancellationToken ct
@@ -44,7 +44,7 @@ public sealed class SchoolChangeValidator(
 
     /// <summary>Anyone but an administrator or the platform operator learns nothing; an invitation is its target's own.</summary>
     private async Task RequireAdministratorAsync(
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid actorUserId,
         DateTimeOffset now,
         CancellationToken ct
@@ -61,7 +61,7 @@ public sealed class SchoolChangeValidator(
         }
     }
 
-    private async Task ValidateNewEnrollmentAsync(SchoolChangeRequest request, CancellationToken ct)
+    private async Task ValidateNewEnrollmentAsync(SchoolChangeCommand request, CancellationToken ct)
     {
         if (
             request.StudentId is not Guid studentId
@@ -81,7 +81,7 @@ public sealed class SchoolChangeValidator(
 
     /// <summary>The invitation is still pending and whoever issued it still has the right to invite.</summary>
     private async Task ValidateAcceptanceAsync(
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid actorUserId,
         DateTimeOffset now,
         CancellationToken ct
@@ -109,7 +109,7 @@ public sealed class SchoolChangeValidator(
         }
     }
 
-    private async Task ValidateEnrollmentEndAsync(SchoolChangeRequest request, CancellationToken ct)
+    private async Task ValidateEnrollmentEndAsync(SchoolChangeCommand request, CancellationToken ct)
     {
         var enrollment = await ActiveEnrollmentAsync(request, ct);
         if (request.Status == "Completed" && learning is null)
@@ -130,7 +130,7 @@ public sealed class SchoolChangeValidator(
     }
 
     /// <summary>An enrollment is in one group at a time and only in a group of its own category.</summary>
-    private async Task ValidateGroupChangeAsync(SchoolChangeRequest request, CancellationToken ct)
+    private async Task ValidateGroupChangeAsync(SchoolChangeCommand request, CancellationToken ct)
     {
         var enrollment = await ActiveEnrollmentAsync(request, ct);
         var group = (request.GroupId is Guid groupId ? await trainingGroupRepository.FindOpenAsync(groupId, ct) : null)
@@ -152,7 +152,7 @@ public sealed class SchoolChangeValidator(
         }
     }
 
-    private async Task<StudentEnrollment> ActiveEnrollmentAsync(SchoolChangeRequest request, CancellationToken ct)
+    private async Task<StudentEnrollment> ActiveEnrollmentAsync(SchoolChangeCommand request, CancellationToken ct)
     {
         var enrollment = await enrollmentRepository.FindAsync(request.TargetId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
@@ -165,7 +165,7 @@ public sealed class SchoolChangeValidator(
         return enrollment;
     }
 
-    private async Task ValidateMembershipEndAsync(SchoolChangeRequest request, DateTimeOffset now, CancellationToken ct)
+    private async Task ValidateMembershipEndAsync(SchoolChangeCommand request, DateTimeOffset now, CancellationToken ct)
     {
         var membership = await CurrentMembershipAsync(request, now, ct);
         SchoolRules.Match(request.ExpectedRevision, membership.Revision);
@@ -176,7 +176,7 @@ public sealed class SchoolChangeValidator(
     /// assessor to a teacher.
     /// </summary>
     private async Task ValidatePermissionGrantAsync(
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid actorUserId,
         DateTimeOffset now,
         CancellationToken ct
@@ -203,7 +203,7 @@ public sealed class SchoolChangeValidator(
     }
 
     private async Task<SchoolMembership> CurrentMembershipAsync(
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         DateTimeOffset now,
         CancellationToken ct
     )
@@ -219,7 +219,7 @@ public sealed class SchoolChangeValidator(
     }
 
     private async Task ValidatePermissionRevocationAsync(
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid actorUserId,
         CancellationToken ct
     )
@@ -236,7 +236,7 @@ public sealed class SchoolChangeValidator(
     }
 
     private async Task ValidateTeacherAssignmentAsync(
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         DateTimeOffset now,
         CancellationToken ct
     )
@@ -256,7 +256,7 @@ public sealed class SchoolChangeValidator(
         }
     }
 
-    private async Task ValidateSchoolStatusAsync(Guid schoolId, SchoolChangeRequest request, CancellationToken ct)
+    private async Task ValidateSchoolStatusAsync(Guid schoolId, SchoolChangeCommand request, CancellationToken ct)
     {
         var school = await schoolRepository.FindAsync(schoolId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);
@@ -267,7 +267,7 @@ public sealed class SchoolChangeValidator(
         }
     }
 
-    private async Task ValidateBranchStatusAsync(SchoolChangeRequest request, CancellationToken ct)
+    private async Task ValidateBranchStatusAsync(SchoolChangeCommand request, CancellationToken ct)
     {
         var branch = await schoolRepository.FindBranchAsync(request.TargetId, ct)
             ?? throw new NotFoundException(FailureReasons.NotFound);

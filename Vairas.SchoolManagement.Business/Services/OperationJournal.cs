@@ -60,7 +60,7 @@ public sealed class OperationJournal(IUnitOfWork unitOfWork, IOperationRepositor
     /// <summary>Commits the command, unless the admission of the actor ran out while it was carried out.</summary>
     public async Task CommitAsync(IUnitOfWorkTransaction transaction, SchoolActor actor, CancellationToken ct)
     {
-        SchoolRules.Fresh(actor, await unitOfWork.NowAsync(ct));
+        CommandRules.Fresh(actor, await unitOfWork.NowAsync(ct));
         await transaction.CommitAsync(ct);
     }
 }

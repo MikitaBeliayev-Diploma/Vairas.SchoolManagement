@@ -7,7 +7,7 @@ public sealed class PlanningInputsService(
     ISchoolAdmission admission
 ) : IPlanningInputsService
 {
-    public async Task<PlanningInputsResponse> PlanningAsync(Guid school, SchoolActor actor, CancellationToken ct)
+    public async Task<PlanningInputsDto> PlanningAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
         await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: false, ct);
         var now = await unitOfWork.NowAsync(ct);
@@ -63,7 +63,7 @@ public sealed class PlanningInputsService(
                     issues.Add("GroupCategoryMismatch");
                 }
 
-                return new EnrollmentPlanningInputsResponse(enrollment.EnrollmentId, issues);
+                return new EnrollmentPlanningInputsDto(enrollment.EnrollmentId, issues);
             })
             .ToArray();
         return new(school, missing.Count == 0 && gaps.All(x => x.MissingItems.Count == 0), missing)

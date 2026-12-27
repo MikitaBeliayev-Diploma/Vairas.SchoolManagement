@@ -12,7 +12,7 @@ public sealed class LearningEventWriter(
     /// exactly when the change is. The enrollment event comes first, then the fact about a group or a membership,
     /// then the notice that the rights LearningTracking relies on have changed.
     /// </summary>
-    public async Task QueueAsync(SchoolCoordination coordination, SchoolChangeRequest request, CancellationToken ct)
+    public async Task QueueAsync(SchoolCoordination coordination, SchoolChangeCommand request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         if (
@@ -61,7 +61,7 @@ public sealed class LearningEventWriter(
     /// </summary>
     private async Task QueueEnrollmentEventAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         DateTimeOffset now,
         CancellationToken ct
     )
@@ -114,7 +114,7 @@ public sealed class LearningEventWriter(
 
     private void QueueGroupEvent(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid groupId,
         DateTimeOffset now
     )
@@ -137,7 +137,7 @@ public sealed class LearningEventWriter(
 
     private void QueueTeacherEvent(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid teacherId,
         DateTimeOffset now
     )
@@ -160,7 +160,7 @@ public sealed class LearningEventWriter(
 
     private async Task QueueMembershipEventAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         DateTimeOffset now,
         CancellationToken ct
     )
@@ -184,7 +184,7 @@ public sealed class LearningEventWriter(
         );
     }
 
-    private void QueueAuthorityChanged(SchoolCoordination coordination, SchoolChangeRequest request, DateTimeOffset now)
+    private void QueueAuthorityChanged(SchoolCoordination coordination, SchoolChangeCommand request, DateTimeOffset now)
     {
         Queue(
             coordination,

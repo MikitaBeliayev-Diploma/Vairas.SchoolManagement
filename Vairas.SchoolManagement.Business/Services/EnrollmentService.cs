@@ -12,7 +12,7 @@ public sealed class EnrollmentService(
     TimeProvider clock
 ) : IEnrollmentService
 {
-    public async Task<IReadOnlyList<EnrollmentResponse>> VisibleEnrollmentsAsync(
+    public async Task<IReadOnlyList<EnrollmentDto>> VisibleEnrollmentsAsync(
         Guid school,
         SchoolActor actor,
         CancellationToken ct
@@ -50,7 +50,7 @@ public sealed class EnrollmentService(
             .ToArray();
     }
 
-    private async Task<(List<EnrollmentResponse> Result, Guid[] Learners)> ListVisibleAsync(
+    private async Task<(List<EnrollmentDto> Result, Guid[] Learners)> ListVisibleAsync(
         Guid school,
         SchoolActor actor,
         CancellationToken ct
@@ -66,7 +66,7 @@ public sealed class EnrollmentService(
                 .ToArray()
             : [];
         var rows = await enrollmentRepository.ListAsync(ct);
-        var result = new List<EnrollmentResponse>();
+        var result = new List<EnrollmentDto>();
         foreach (var row in rows)
         {
             try
@@ -91,7 +91,7 @@ public sealed class EnrollmentService(
         return (result, learners);
     }
 
-    public async Task<EnrollmentResponse> EnrollmentAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
+    public async Task<EnrollmentDto> EnrollmentAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
@@ -102,7 +102,7 @@ public sealed class EnrollmentService(
     /// The enrollment as the actor may see it: the learner themselves, an administrator, or a teacher of a group the
     /// enrollment is in now. It runs inside the open transaction of the school.
     /// </summary>
-    private async Task<EnrollmentResponse> VisibleEnrollmentAsync(Guid id, SchoolActor actor, CancellationToken ct)
+    private async Task<EnrollmentDto> VisibleEnrollmentAsync(Guid id, SchoolActor actor, CancellationToken ct)
     {
         var row = await enrollmentRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
         if (
@@ -132,26 +132,24 @@ public sealed class EnrollmentService(
                 throw new NotFoundException(FailureReasons.NotFound);
             }
         }
-        return SchoolRules.Enrollment(row);
+        return row.ToDto();
     }
 
-    public async Task<IReadOnlyList<EnrollmentResponse>> MyEnrollmentsAsync(SchoolActor actor, CancellationToken ct)
+    public async Task<IReadOnlyList<EnrollmentDto>> MyEnrollmentsAsync(SchoolActor actor, CancellationToken ct)
     {
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         if (actor.StudentId is not Guid student)
         {
             return [];
         }
 
-        var result = new List<EnrollmentResponse>();
+        var result = new List<EnrollmentDto>();
         foreach (var school in await schoolRepository.ListIdsOfUserAsync(actor.UserId, student, ct))
         {
             await using var transaction = await unitOfWork.BeginTransactionAsync(school, false, ct);
-            result.AddRange(
-                (await enrollmentRepository.ListOfStudentAsync(student, ct)).Select(SchoolRules.Enrollment)
-            );
+            result.AddRange((await enrollmentRepository.ListOfStudentAsync(student, ct)).Select(x => x.ToDto()));
         }
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         return result.OrderBy(x => x.SchoolId).ThenBy(x => x.EnrollmentId).ToArray();
     }
 }

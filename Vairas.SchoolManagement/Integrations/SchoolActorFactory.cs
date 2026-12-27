@@ -76,7 +76,7 @@ public sealed class SchoolActorFactory(
             profile.AdministratorId,
             until
         );
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         return actor;
     }
 

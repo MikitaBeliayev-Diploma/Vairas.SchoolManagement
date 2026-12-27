@@ -82,7 +82,7 @@ public sealed class ExceptionHandlingTests
     public async Task Invalid_enrollment_fields_are_named_without_values()
     {
         // US-001 / AC-002: the response identifies the invalid fields and keeps the public VALIDATION_FAILED code.
-        var error = Assert.Throws<BadRequestException>(() => SchoolRules.EnrollmentFields(new(Guid.Empty, "   ")))!;
+        var error = Assert.Throws<BadRequestException>(() => SchoolRules.EnrollmentFields(Guid.Empty, "   "))!;
         Assert.That(error.Fields, Is.EqualTo(new[] { "studentId", "licenseCategory" }));
         var (status, body) = await Handle(error);
         Assert.That(status, Is.EqualTo(400));
@@ -92,12 +92,10 @@ public sealed class ExceptionHandlingTests
         );
         Assert.That(
             Assert
-                .Throws<BadRequestException>(() =>
-                    SchoolRules.EnrollmentFields(new(Guid.NewGuid(), new string('B', 21)))
-                )!
+                .Throws<BadRequestException>(() => SchoolRules.EnrollmentFields(Guid.NewGuid(), new string('B', 21)))!
                 .Fields,
             Is.EqualTo(new[] { "licenseCategory" })
         );
-        Assert.DoesNotThrow(() => SchoolRules.EnrollmentFields(new(Guid.NewGuid(), "B")));
+        Assert.DoesNotThrow(() => SchoolRules.EnrollmentFields(Guid.NewGuid(), "B"));
     }
 }

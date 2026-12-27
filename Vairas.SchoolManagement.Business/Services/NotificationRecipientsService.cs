@@ -15,8 +15,8 @@ public sealed class NotificationRecipientsService(
     /// teacher — those of them who are active users and members of the school now. The owner of users is asked
     /// between two reads, and the second read refuses a school that has changed in between.
     /// </summary>
-    public async Task<NotificationRecipientsResponse> ResolveAsync(
-        NotificationRecipientsRequest request,
+    public async Task<NotificationRecipientsDto> ResolveAsync(
+        ResolveNotificationRecipientsCommand request,
         CancellationToken ct
     )
     {
@@ -86,7 +86,7 @@ public sealed class NotificationRecipientsService(
     /// to a learner who has completed. A school that is not active has no one to notify.
     /// </summary>
     private async Task<(School School, Guid[] StudentIds)> ReadLearnersAsync(
-        NotificationRecipientsRequest request,
+        ResolveNotificationRecipientsCommand request,
         CancellationToken ct
     )
     {
@@ -121,7 +121,7 @@ public sealed class NotificationRecipientsService(
 
     /// <summary>The users behind the profiles, asked sixteen at a time.</summary>
     private async Task<List<(ProfileBinding Binding, SchoolRole Role)>> BindingsAsync(
-        NotificationRecipientsRequest request,
+        ResolveNotificationRecipientsCommand request,
         Guid[] studentIds,
         CancellationToken ct
     )

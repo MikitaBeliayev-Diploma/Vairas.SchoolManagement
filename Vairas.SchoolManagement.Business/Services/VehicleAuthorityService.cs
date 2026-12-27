@@ -14,8 +14,8 @@ public sealed class VehicleAuthorityService(
     /// vehicle needs them to be. Only what the request names is checked. The answer holds for thirty seconds, or
     /// until a membership it rests on ends, whichever comes first.
     /// </summary>
-    public async Task<VehicleAuthorityResponse> VehicleAuthorityAsync(
-        VehicleAuthorityRequest request,
+    public async Task<VehicleAuthorityDto> VehicleAuthorityAsync(
+        CheckVehicleAuthorityCommand request,
         CancellationToken ct
     )
     {
@@ -84,7 +84,7 @@ public sealed class VehicleAuthorityService(
         );
     }
 
-    private static void Validate(VehicleAuthorityRequest request)
+    private static void Validate(CheckVehicleAuthorityCommand request)
     {
         SchoolRules.Id(request.SchoolId);
         foreach (

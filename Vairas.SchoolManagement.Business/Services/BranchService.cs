@@ -7,29 +7,26 @@ public sealed class BranchService(
     IOperationJournal journal
 ) : IBranchService
 {
-    public async Task<IReadOnlyList<BranchResponse>> BranchesAsync(Guid school, SchoolActor actor, CancellationToken ct)
+    public async Task<IReadOnlyList<BranchDto>> BranchesAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
-        return (await schoolRepository.ListBranchesAsync(ct))
-            .Select(SchoolRules.Branch)
-            .OrderBy(x => x.BranchId)
-            .ToArray();
+        return (await schoolRepository.ListBranchesAsync(ct)).Select(x => x.ToDto()).OrderBy(x => x.BranchId).ToArray();
     }
 
-    public async Task<BranchResponse> BranchAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
+    public async Task<BranchDto> BranchAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
-        return SchoolRules.Branch(
+        return (
             await schoolRepository.FindBranchAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound)
-        );
+        ).ToDto();
     }
 
-    public async Task<MutationResponse<BranchResponse>> SaveBranchAsync(
+    public async Task<MutationDto<BranchDto>> SaveBranchAsync(
         Guid school,
         Guid? id,
         Guid operation,
-        CreateBranchRequest request,
+        SaveBranchCommand request,
         long? expected,
         SchoolActor actor,
         CancellationToken ct
@@ -43,18 +40,14 @@ public sealed class BranchService(
         }
         request = Normalize(request);
         var command = id.HasValue ? "UpdateBranch" : "CreateBranch";
-        var fingerprint = SchoolRules.Fingerprint(command, id, new { request, expected }, actor);
+        var fingerprint = CommandRules.Fingerprint(command, id, new { request, expected }, actor);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: true, write: true, ct);
         var prior = await journal.FindReplayAsync(operation, fingerprint, actor, ct);
         var target = prior != null ? prior.TargetId : id;
         var row = target is Guid branchId ? await schoolRepository.FindBranchAsync(branchId, ct) : null;
         if (prior is not null)
         {
-            return new(
-                operation,
-                SchoolRules.Branch(row ?? throw new NotFoundException(FailureReasons.NotFound)),
-                true
-            );
+            return new(operation, (row ?? throw new NotFoundException(FailureReasons.NotFound)).ToDto(), true);
         }
 
         if (id.HasValue)
@@ -97,13 +90,13 @@ public sealed class BranchService(
             row.Revision
         );
         await journal.CommitAsync(transaction, actor, ct);
-        return new(operation, SchoolRules.Branch(row), false);
+        return new(operation, row.ToDto(), false);
     }
 
     /// <summary>Texts are trimmed and the country is two capital letters. The fingerprint is taken of the result.</summary>
-    private static CreateBranchRequest Normalize(CreateBranchRequest request)
+    private static SaveBranchCommand Normalize(SaveBranchCommand request)
     {
-        var normalized = new CreateBranchRequest(
+        var normalized = new SaveBranchCommand(
             SchoolRules.Text(request.Name, 200),
             SchoolRules.Optional(request.AddressLine, 300),
             SchoolRules.Optional(request.City, 120),

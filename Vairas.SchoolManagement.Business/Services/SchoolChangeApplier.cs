@@ -14,7 +14,7 @@ public sealed class SchoolChangeApplier(
     /// </summary>
     public Task ApplyAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         LearningCompletionEvidence? completionEvidence,
         CancellationToken ct
     )
@@ -37,7 +37,7 @@ public sealed class SchoolChangeApplier(
 
     private async Task CreateEnrollmentAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -47,7 +47,7 @@ public sealed class SchoolChangeApplier(
 
     private async Task AcceptInvitationAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -67,7 +67,7 @@ public sealed class SchoolChangeApplier(
 
     private async Task EndEnrollmentAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         LearningCompletionEvidence? completionEvidence,
         CancellationToken ct
     )
@@ -105,7 +105,7 @@ public sealed class SchoolChangeApplier(
     /// <summary>The permissions of the membership end with it, and so do the groups of the teacher it belonged to.</summary>
     private async Task EndMembershipAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -139,7 +139,7 @@ public sealed class SchoolChangeApplier(
     /// </summary>
     private async Task ChangeGroupOfEnrollmentAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -246,7 +246,7 @@ public sealed class SchoolChangeApplier(
     /// <summary>A group has one teacher at a time: the assignments it had end when the new one starts.</summary>
     private async Task AssignTeacherAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -277,7 +277,7 @@ public sealed class SchoolChangeApplier(
 
     private async Task ChangeSchoolStatusAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -287,7 +287,7 @@ public sealed class SchoolChangeApplier(
 
     private async Task ChangeBranchStatusAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -297,7 +297,7 @@ public sealed class SchoolChangeApplier(
         branch.LastOperationId = coordination.OperationId;
     }
 
-    private Task GrantPermissionAsync(SchoolCoordination coordination, SchoolChangeRequest request)
+    private Task GrantPermissionAsync(SchoolCoordination coordination, SchoolChangeCommand request)
     {
         membershipRepository.Add(
             new MembershipPermissionGrant
@@ -315,7 +315,7 @@ public sealed class SchoolChangeApplier(
 
     private async Task RevokePermissionAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     )
     {
@@ -355,7 +355,7 @@ public sealed class SchoolChangeApplier(
     }
 
     /// <summary>A new active enrollment of the learner, with the first entry of its status history.</summary>
-    private void StartEnrollment(SchoolCoordination coordination, SchoolChangeRequest request)
+    private void StartEnrollment(SchoolCoordination coordination, SchoolChangeCommand request)
     {
         var now = coordination.EffectiveFrom;
         enrollmentRepository.Add(

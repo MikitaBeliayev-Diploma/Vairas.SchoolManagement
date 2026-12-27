@@ -5,13 +5,13 @@ public interface ISchedulingTransitionBuilder
 {
     Task<SchedulingTransition> BuildAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         CancellationToken ct
     );
 
-    Task<SchoolChangeRequest> ResolveMembershipResourceAsync(
+    Task<SchoolChangeCommand> ResolveMembershipResourceAsync(
         Guid school,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         SchoolActor actor,
         CancellationToken ct
     );

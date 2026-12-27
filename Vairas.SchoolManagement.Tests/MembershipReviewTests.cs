@@ -19,7 +19,7 @@ public sealed class MembershipReviewTests : BusinessFixture
         var reviews = Store.Rows.OfType<MembershipReview>().OrderBy(x => x.TargetKind).ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(outcome, Is.EqualTo(new DeactivationOutcome("ReviewsRaised", 2)));
+            Assert.That(outcome, Is.EqualTo(new DeactivationOutcomeDto("ReviewsRaised", 2)));
             Assert.That(
                 reviews.Select(x => (x.TargetKind, x.TargetId, x.SubjectRole)),
                 Is.EqualTo(
@@ -73,7 +73,7 @@ public sealed class MembershipReviewTests : BusinessFixture
         var message = Event(Target);
         Assert.That(
             await Deactivation.ConsumeUserDeactivatedAsync(message, default),
-            Is.EqualTo(new DeactivationOutcome("ReviewsRaised", 2))
+            Is.EqualTo(new DeactivationOutcomeDto("ReviewsRaised", 2))
         );
         Assert.That(
             Store.Rows.OfType<MembershipReview>().Select(x => (x.TargetKind, x.TargetId)).Order(),

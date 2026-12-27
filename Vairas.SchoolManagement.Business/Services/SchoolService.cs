@@ -11,10 +11,10 @@ public sealed class SchoolService(
     TimeProvider clock
 ) : ISchoolService
 {
-    public async Task<IReadOnlyList<WorkspaceResponse>> WorkspacesAsync(SchoolActor actor, CancellationToken ct)
+    public async Task<IReadOnlyList<WorkspaceDto>> WorkspacesAsync(SchoolActor actor, CancellationToken ct)
     {
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
-        var result = new List<WorkspaceResponse>();
+        CommandRules.Fresh(actor, clock.GetUtcNow());
+        var result = new List<WorkspaceDto>();
         foreach (var id in await schoolRepository.ListIdsOfUserAsync(actor.UserId, actor.StudentId, ct))
         {
             await using var transaction = await unitOfWork.BeginTransactionAsync(id, false, ct);
@@ -43,22 +43,22 @@ public sealed class SchoolService(
                 )
             );
         }
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         return result.OrderBy(x => x.Name).ThenBy(x => x.SchoolId).ToArray();
     }
 
-    private static SchoolResponse SchoolDto(School s) => new(s.SchoolId, s.Name, s.Status, s.Revision);
+    private static SchoolDto ToDto(School s) => new(s.SchoolId, s.Name, s.Status, s.Revision);
 
-    public async Task<SchoolResponse> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct)
+    public async Task<SchoolDto> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct)
     {
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: false, ct);
-        return SchoolDto((await schoolRepository.FindAsync(school, ct))!);
+        return ToDto((await schoolRepository.FindAsync(school, ct))!);
     }
 
-    public async Task<MutationResponse<SchoolResponse>> RenameSchoolAsync(
+    public async Task<MutationDto<SchoolDto>> RenameSchoolAsync(
         Guid school,
         Guid operation,
-        RenameRequest request,
+        RenameSchoolCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -66,7 +66,7 @@ public sealed class SchoolService(
         SchoolRules.Id(operation);
         SchoolRules.Revision(request.ExpectedRevision);
         var name = SchoolRules.Text(request.Name, 200);
-        var fingerprint = SchoolRules.Fingerprint(
+        var fingerprint = CommandRules.Fingerprint(
             "RenameSchool",
             school,
             new { request.ExpectedRevision, Name = name },
@@ -77,7 +77,7 @@ public sealed class SchoolService(
         var row = (await schoolRepository.FindAsync(school, ct))!;
         if (prior is not null)
         {
-            return new(operation, SchoolDto(row), true);
+            return new(operation, ToDto(row), true);
         }
 
         SchoolRules.Match(request.ExpectedRevision, row.Revision);
@@ -97,7 +97,7 @@ public sealed class SchoolService(
             row.Revision
         );
         await journal.CommitAsync(transaction, actor, ct);
-        return new(operation, SchoolDto(row), false);
+        return new(operation, ToDto(row), false);
     }
 
     public async Task RejectActivationAsync(

@@ -10,7 +10,7 @@ public interface ISchoolAdmission
         CancellationToken ct
     );
 
-    Task<Guid?> FindValidIssuerAsync(SchoolInvitation i, DateTimeOffset now, CancellationToken ct);
+    Task<Guid?> FindValidIssuerAsync(SchoolInvitation invitation, DateTimeOffset now, CancellationToken ct);
 
     Task<IUnitOfWorkTransaction> OpenAsync(
         Guid school,

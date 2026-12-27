@@ -138,11 +138,11 @@ public sealed class SchoolIntegrationTests
         var message = new UserDeactivatedEvent(Guid.NewGuid(), user, 2, DateTimeOffset.UtcNow, new string('d', 64));
         Assert.That(
             await service.ConsumeUserDeactivatedAsync(message, default),
-            Is.EqualTo(new DeactivationOutcome("ReviewsRaised", 1))
+            Is.EqualTo(new DeactivationOutcomeDto("ReviewsRaised", 1))
         );
         Assert.That(
             await service.ConsumeUserDeactivatedAsync(message, default),
-            Is.EqualTo(new DeactivationOutcome("ReviewsRaised", 1))
+            Is.EqualTo(new DeactivationOutcomeDto("ReviewsRaised", 1))
         );
         await using (var db = env.OwnerDb())
         {

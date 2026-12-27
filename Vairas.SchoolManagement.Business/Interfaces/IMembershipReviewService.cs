@@ -3,25 +3,25 @@ namespace Vairas.SchoolManagement.Business.Interfaces;
 /// <summary>The reviews an administrator resolves and the identity holds they raise.</summary>
 public interface IMembershipReviewService
 {
-    Task<IReadOnlyList<MembershipReviewResponse>> MembershipReviewsAsync(
+    Task<IReadOnlyList<MembershipReviewDto>> MembershipReviewsAsync(
         Guid school,
         bool includeResolved,
         SchoolActor actor,
         CancellationToken ct
     );
 
-    Task<MembershipReviewResponse> ResolveMembershipReviewAsync(
+    Task<MembershipReviewDto> ResolveMembershipReviewAsync(
         Guid school,
         Guid review,
-        ResolveMembershipReviewRequest request,
+        ResolveMembershipReviewCommand request,
         SchoolActor actor,
         CancellationToken ct
     );
 
-    Task<MembershipReviewResponse> RaiseIdentityHoldAsync(
+    Task<MembershipReviewDto> RaiseIdentityHoldAsync(
         Guid school,
         Guid enrollment,
-        RaiseIdentityHoldRequest request,
+        RaiseIdentityHoldCommand request,
         Guid operation,
         SchoolActor actor,
         CancellationToken ct

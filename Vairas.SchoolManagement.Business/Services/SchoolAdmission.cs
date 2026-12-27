@@ -19,11 +19,11 @@ public sealed class SchoolAdmission(
     )
     {
         SchoolRules.Id(school);
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         var transaction = await unitOfWork.BeginTransactionAsync(school, write, ct);
         try
         {
-            SchoolRules.Fresh(actor, await unitOfWork.NowAsync(ct));
+            CommandRules.Fresh(actor, await unitOfWork.NowAsync(ct));
             if (write && await HasPendingCoordinationAsync(ct))
             {
                 throw new ServiceUnavailableException(FailureReasons.DependencyUnavailable);
@@ -39,19 +39,19 @@ public sealed class SchoolAdmission(
         }
     }
 
-    public async Task<Guid?> FindValidIssuerAsync(SchoolInvitation i, DateTimeOffset now, CancellationToken ct)
+    public async Task<Guid?> FindValidIssuerAsync(SchoolInvitation invitation, DateTimeOffset now, CancellationToken ct)
     {
-        var operation = await operationRepository.FindAsync(i.IssuedOperationId, ct);
+        var operation = await operationRepository.FindAsync(invitation.IssuedOperationId, ct);
         if (operation is null || operation.ActorUserId == Guid.Empty)
         {
             return null;
         }
 
-        if (i.IssuerMembershipId is Guid membership)
+        if (invitation.IssuerMembershipId is Guid membership)
         {
             var m = await membershipRepository.FindAsync(membership, ct);
             return
-                i.Role != SchoolRole.Administrator
+                invitation.Role != SchoolRole.Administrator
                 && m is not null
                 && m.UserId == operation.ActorUserId
                 && m.Role == SchoolRole.Administrator
@@ -71,12 +71,12 @@ public sealed class SchoolAdmission(
     )
     {
         SchoolRules.Id(school);
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         var transaction = await unitOfWork.BeginTransactionAsync(school, write, ct);
         try
         {
             var now = await unitOfWork.NowAsync(ct);
-            SchoolRules.Fresh(actor, now);
+            CommandRules.Fresh(actor, now);
             var memberships = await membershipRepository.ListOfUserAsync(actor.UserId, ct);
             if (
                 !access.IsPlatformOperator(actor.UserId)

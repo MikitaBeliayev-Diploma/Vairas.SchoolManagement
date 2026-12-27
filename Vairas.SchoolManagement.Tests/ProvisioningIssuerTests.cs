@@ -7,7 +7,7 @@ public sealed class ProvisioningIssuerTests : BusinessFixture
     public async Task LocalValidationReturnsImmutableIssuerWithoutCallingUserManagement()
     {
         var issued = await Issue();
-        var request = new SchoolAuthorityRequest(
+        var request = new CheckSchoolAuthorityCommand(
             Target,
             Target,
             School,

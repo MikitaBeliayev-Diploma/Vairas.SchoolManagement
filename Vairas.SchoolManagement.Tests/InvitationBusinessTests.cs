@@ -69,7 +69,7 @@ public sealed class InvitationBusinessTests : BusinessFixture
         var issued = await Issue();
         var id = issued.Resource.InvitationId;
         var op = Guid.NewGuid();
-        var request = new RevokeInvitationRequest(1, " withdrawn ");
+        var request = new RevokeInvitationCommand(1, " withdrawn ");
         var result = await Invitations.RevokeAsync(School, id, op, request, Admin, default);
         Assert.That(result.Resource.Status, Is.EqualTo(InvitationStatus.Revoked));
         Assert.That((await Invitations.RevokeAsync(School, id, op, request, Admin, default)).Replayed, Is.True);
@@ -243,7 +243,14 @@ public sealed class InvitationBusinessTests : BusinessFixture
     public async Task Provisioning_is_exact_local_read_only_and_echoes_bindings()
     {
         var i = await Issue();
-        var r = new SchoolAuthorityRequest(Target, Target, School, i.Resource.InvitationId, SchoolRole.Teacher, false);
+        var r = new CheckSchoolAuthorityCommand(
+            Target,
+            Target,
+            School,
+            i.Resource.InvitationId,
+            SchoolRole.Teacher,
+            false
+        );
         var result = await Provisioning.ProvisioningAsync(r, default);
         Assert.That(result.Allowed, Is.True);
         Assert.That(result.InvitationId, Is.EqualTo(r.InvitationId));
@@ -262,7 +269,7 @@ public sealed class InvitationBusinessTests : BusinessFixture
     public async Task Bootstrap_requires_operator_existing_active_school_and_no_effective_admin()
     {
         Access.PlatformOperatorUserIds = [Other];
-        var r = new SchoolAuthorityRequest(Other, Target, School, null, SchoolRole.Administrator, true);
+        var r = new CheckSchoolAuthorityCommand(Other, Target, School, null, SchoolRole.Administrator, true);
         Assert.That((await Provisioning.ProvisioningAsync(r, default)).Allowed, Is.False);
         Store.Rows.OfType<SchoolMembership>().Single().EndedAt = Clock.Now;
         Assert.That((await Provisioning.ProvisioningAsync(r, default)).Allowed, Is.True);

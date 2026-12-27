@@ -11,7 +11,7 @@ public sealed class InvitationService(
     TimeProvider clock
 ) : IInvitationService
 {
-    private async Task<InvitationResponse> ToResponseAsync(SchoolInvitation i, CancellationToken ct)
+    private async Task<InvitationDto> ToResponseAsync(SchoolInvitation i, CancellationToken ct)
     {
         OperationStatus? status = null;
         if (i.AcceptedOperationId is Guid operation)
@@ -19,25 +19,25 @@ public sealed class InvitationService(
             status = (await operationRepository.FindAsync(operation, ct))?.Status;
         }
 
-        return SchoolRules.Invitation(i, status, await unitOfWork.NowAsync(ct));
+        return i.ToDto(status, await unitOfWork.NowAsync(ct));
     }
 
     private async Task<bool> CanIssueAsync(SchoolRole role, Guid actor, DateTimeOffset now, CancellationToken ct) =>
         access.IsPlatformOperator(actor)
         || role != SchoolRole.Administrator && await admission.FindAdministratorAsync(actor, now, ct) is not null;
 
-    public async Task<MutationResponse<InvitationResponse>> IssueAsync(
+    public async Task<MutationDto<InvitationDto>> IssueAsync(
         Guid school,
         Guid operation,
-        IssueInvitationRequest request,
+        IssueInvitationCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
     {
         SchoolRules.Id(operation);
-        SchoolRules.Issue(request);
+        SchoolRules.InvitationFields(request.TargetUserId, request.Role, request.CategoryCode);
         request = request with { CategoryCode = SchoolRules.Optional(request.CategoryCode, 20) };
-        var fingerprint = SchoolRules.Fingerprint("IssueInvitation", null, request, actor);
+        var fingerprint = CommandRules.Fingerprint("IssueInvitation", null, request, actor);
         await using var transaction = await admission.OpenAsync(school, actor, administrator: false, write: true, ct);
         var now = await unitOfWork.NowAsync(ct);
         if (!await CanIssueAsync(request.Role, actor.UserId, now, ct))
@@ -89,12 +89,12 @@ public sealed class InvitationService(
             1
         );
         invitationRepository.Add(invitation);
-        var response = SchoolRules.Invitation(invitation, null, now);
+        var response = invitation.ToDto(null, now);
         await journal.CommitAsync(transaction, actor, ct);
         return new(operation, response, false);
     }
 
-    public async Task<InvitationResponse> InvitationAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
+    public async Task<InvitationDto> InvitationAsync(Guid school, Guid id, SchoolActor actor, CancellationToken ct)
     {
         SchoolRules.Id(id);
         await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: false, ct);
@@ -110,7 +110,7 @@ public sealed class InvitationService(
         return await ToResponseAsync(i, ct);
     }
 
-    public async Task<InvitationListResponse> SchoolInvitationsAsync(
+    public async Task<InvitationListDto> SchoolInvitationsAsync(
         Guid school,
         int limit,
         string? cursor,
@@ -149,7 +149,7 @@ public sealed class InvitationService(
             }
         }
         var rows = await invitationRepository.ListPageAsync(limit + 1, after, ct);
-        var items = new List<InvitationResponse>();
+        var items = new List<InvitationDto>();
         foreach (var row in rows.Take(limit))
         {
             items.Add(await ToResponseAsync(row, ct));
@@ -162,7 +162,7 @@ public sealed class InvitationService(
                     JsonSerializer.SerializeToUtf8Bytes(new InvitationCursor(last.CreatedAt, school, last.InvitationId))
                 )
                 : null;
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         return new(items, next, await unitOfWork.NowAsync(ct));
     }
 
@@ -170,7 +170,7 @@ public sealed class InvitationService(
     /// The invitations addressed to the actor, in every school or in one, oldest first, a page at a time. Each
     /// school is read in a transaction of its own and the pages are merged in the order of the cursor.
     /// </summary>
-    public async Task<InvitationListResponse> MyInvitationsAsync(
+    public async Task<InvitationListDto> MyInvitationsAsync(
         Guid? school,
         int limit,
         string? cursor,
@@ -178,7 +178,7 @@ public sealed class InvitationService(
         CancellationToken ct
     )
     {
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         if (limit is < 1 or > 100)
         {
             throw new BadRequestException(FailureReasons.ValidationFailed);
@@ -190,7 +190,7 @@ public sealed class InvitationService(
         }
 
         var after = cursor is null ? null : ReadCursor(cursor);
-        var result = new List<InvitationResponse>();
+        var result = new List<InvitationDto>();
         var schools = school.HasValue
             ? new[] { school.Value }
             : await schoolRepository.ListIdsOfUserAsync(actor.UserId, actor.StudentId, ct);
@@ -210,11 +210,11 @@ public sealed class InvitationService(
         var items = ordered.Take(limit).ToArray();
         var last = items.LastOrDefault();
         var next = ordered.Length > limit && last is not null ? WriteCursor(last) : null;
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         return new(items, next, clock.GetUtcNow());
     }
 
-    private async Task<IEnumerable<InvitationResponse>> PageOfSchoolAsync(
+    private async Task<IEnumerable<InvitationDto>> PageOfSchoolAsync(
         Guid school,
         int take,
         InvitationCursor? after,
@@ -238,8 +238,7 @@ public sealed class InvitationService(
         var now = await unitOfWork.NowAsync(ct);
         return invitations
             .Select(i =>
-                SchoolRules.Invitation(
-                    i,
+                i.ToDto(
                     i.AcceptedOperationId is Guid accepted && outcomes.TryGetValue(accepted, out var status)
                         ? status
                         : null,
@@ -271,18 +270,18 @@ public sealed class InvitationService(
         }
     }
 
-    private static string WriteCursor(InvitationResponse last)
+    private static string WriteCursor(InvitationDto last)
     {
         return Convert.ToBase64String(
             JsonSerializer.SerializeToUtf8Bytes(new InvitationCursor(last.CreatedAt, last.SchoolId, last.InvitationId))
         );
     }
 
-    public async Task<MutationResponse<InvitationResponse>> RevokeAsync(
+    public async Task<MutationDto<InvitationDto>> RevokeAsync(
         Guid school,
         Guid id,
         Guid operation,
-        RevokeInvitationRequest request,
+        RevokeInvitationCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -291,7 +290,7 @@ public sealed class InvitationService(
         SchoolRules.Id(operation);
         SchoolRules.Revision(request.ExpectedRevision);
         request = request with { Reason = SchoolRules.Text(request.Reason, 500) };
-        var fingerprint = SchoolRules.Fingerprint("RevokeInvitation", id, request, actor);
+        var fingerprint = CommandRules.Fingerprint("RevokeInvitation", id, request, actor);
         await using var transaction = await admission.OpenForInvitationAsync(school, actor, write: true, ct);
         var i = await invitationRepository.FindAsync(id, ct) ?? throw new NotFoundException(FailureReasons.NotFound);
         if (!await CanIssueAsync(i.Role, actor.UserId, await unitOfWork.NowAsync(ct), ct))
@@ -329,7 +328,7 @@ public sealed class InvitationService(
             i.Revision
         );
         op.Reason = request.Reason;
-        var response = SchoolRules.Invitation(i, null, now);
+        var response = i.ToDto(null, now);
         await journal.CommitAsync(transaction, actor, ct);
         return new(operation, response, false);
     }

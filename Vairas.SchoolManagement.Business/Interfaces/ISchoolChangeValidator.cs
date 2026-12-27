@@ -5,7 +5,7 @@ public interface ISchoolChangeValidator
 {
     Task ValidateAsync(
         Guid schoolId,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         Guid actorUserId,
         DateTimeOffset now,
         CancellationToken ct

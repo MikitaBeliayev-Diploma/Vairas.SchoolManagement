@@ -17,7 +17,7 @@ public sealed class SchoolLearningService(
     /// everything; a teacher as an assessor, as the teacher of the group or as the instructor of a lesson of the
     /// learner; a learner to their own enrollment. The answer holds for thirty seconds.
     /// </summary>
-    public async Task<LearningAuthorityResponse> AuthorityAsync(LearningAuthorityRequest request, CancellationToken ct)
+    public async Task<LearningAuthorityDto> AuthorityAsync(CheckLearningAuthorityCommand request, CancellationToken ct)
     {
         SchoolRules.Id(request.SchoolId);
         var began = clock.GetUtcNow();
@@ -149,7 +149,7 @@ public sealed class SchoolLearningService(
     /// admits.
     /// </summary>
     private async Task<bool> IsTeacherOfGroupAsync(
-        LearningAuthorityRequest request,
+        CheckLearningAuthorityCommand request,
         Guid? groupId,
         DateTimeOffset now,
         CancellationToken ct
@@ -180,7 +180,11 @@ public sealed class SchoolLearningService(
     /// work out is not given. Evidence-only validation is a read-only owner leaf used while School completes its own
     /// coordination; new Learning commands always request ordinary admission and stay blocked by a pending change.
     /// </summary>
-    private async Task RequireSettledAsync(LearningAuthorityRequest request, DateTimeOffset began, CancellationToken ct)
+    private async Task RequireSettledAsync(
+        CheckLearningAuthorityCommand request,
+        DateTimeOffset began,
+        CancellationToken ct
+    )
     {
         if (
             request.ActorUserId != Guid.Empty
@@ -197,8 +201,8 @@ public sealed class SchoolLearningService(
         }
     }
 
-    public async Task<LearningPlanningResourcesResponse> ResourcesAsync(
-        LearningPlanningResourcesRequest request,
+    public async Task<LearningPlanningResourcesDto> ResourcesAsync(
+        ListPlanningResourcesCommand request,
         CancellationToken ct
     )
     {
@@ -225,7 +229,7 @@ public sealed class SchoolLearningService(
             .Distinct()
             .Order()
             .ToArray();
-        LearningParticipant[] participants;
+        LearningParticipantDto[] participants;
         if (request.EnrollmentId is Guid enrollment)
         {
             participants = [new(enrollment, authority.StudentId!.Value)];
@@ -238,7 +242,7 @@ public sealed class SchoolLearningService(
                 .Select(x => x.EnrollmentId)
                 .ToArray();
             participants = (await enrollmentRepository.ListActiveByIdsAsync(ids, ct))
-                .Select(x => new LearningParticipant(x.EnrollmentId, x.StudentId))
+                .Select(x => new LearningParticipantDto(x.EnrollmentId, x.StudentId))
                 .OrderBy(x => x.EnrollmentId)
                 .ToArray();
         }

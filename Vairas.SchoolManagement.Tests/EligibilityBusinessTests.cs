@@ -168,9 +168,9 @@ public sealed class EligibilityBusinessTests : BusinessFixture
         Error(() => SchoolRules.Revision(0), "VALIDATION_FAILED");
         Error(() => SchoolRules.Text(" ", 20), "VALIDATION_FAILED");
         Error(() => SchoolRules.Text("too long", 2), "VALIDATION_FAILED");
-        Error(() => SchoolRules.Issue(new(Target, (SchoolRole)99, null)), "VALIDATION_FAILED");
-        Error(() => SchoolRules.Issue(new(Target, SchoolRole.Teacher, "B")), "VALIDATION_FAILED");
-        Error(() => SchoolRules.Issue(new(Target, SchoolRole.Student, null)), "VALIDATION_FAILED");
+        Error(() => SchoolRules.InvitationFields(Target, (SchoolRole)99, null), "VALIDATION_FAILED");
+        Error(() => SchoolRules.InvitationFields(Target, SchoolRole.Teacher, "B"), "VALIDATION_FAILED");
+        Error(() => SchoolRules.InvitationFields(Target, SchoolRole.Student, null), "VALIDATION_FAILED");
         Error(
             () =>
                 SchoolRules.Replay(

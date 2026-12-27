@@ -41,7 +41,7 @@ public sealed class SchedulingAuthorityService(
         return (row, roles, roles.Any(x => x.Role == SchoolRole.Administrator));
     }
 
-    public async Task<SchedulingSnapshot> AccessAsync(Guid school, Guid actor, CancellationToken ct)
+    public async Task<SchedulingSnapshotDto> AccessAsync(Guid school, Guid actor, CancellationToken ct)
     {
         SchoolRules.Id(school);
         SchoolRules.Id(actor);
@@ -81,7 +81,7 @@ public sealed class SchedulingAuthorityService(
     /// school for the whole of the lesson, and what the actor may do. An individual lesson names an enrollment; a
     /// group lesson names a group, whose roster becomes the participants.
     /// </summary>
-    public async Task<SchedulingSnapshot> SnapshotAsync(SchedulingSnapshotRequest value, CancellationToken ct)
+    public async Task<SchedulingSnapshotDto> SnapshotAsync(BuildSchedulingSnapshotCommand value, CancellationToken ct)
     {
         var lesson = value.Request;
         SchoolRules.Id(lesson.SchoolId);
@@ -125,7 +125,7 @@ public sealed class SchedulingAuthorityService(
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        var participants = Array.Empty<SchedulingParticipant>();
+        var participants = Array.Empty<SchedulingParticipantDto>();
         long? rosterRevision = null;
         if (lesson.EnrollmentId is Guid enrollmentId)
         {
@@ -174,7 +174,7 @@ public sealed class SchedulingAuthorityService(
     /// administrator only that learner and that teacher learn anything about the lesson.
     /// </summary>
     private async Task RequireLearnerOfLessonAsync(
-        SchedulingSnapshotRequest value,
+        BuildSchedulingSnapshotCommand value,
         Guid enrollmentId,
         ProfileBinding? student,
         ProfileBinding teacher,
@@ -220,7 +220,7 @@ public sealed class SchedulingAuthorityService(
 
     /// <summary>The group is of the branch and the category of the lesson, and the teacher is assigned to it throughout.</summary>
     private async Task<TrainingGroup> GroupOfLessonAsync(
-        SchedulingInput lesson,
+        LessonPlacement lesson,
         Guid groupId,
         Branch branch,
         CancellationToken ct
@@ -251,8 +251,8 @@ public sealed class SchedulingAuthorityService(
     }
 
     /// <summary>The learners of the current roster who are in the group, and enrolled, for the whole of the lesson.</summary>
-    private async Task<SchedulingParticipant[]> RosterOfLessonAsync(
-        SchedulingInput lesson,
+    private async Task<SchedulingParticipantDto[]> RosterOfLessonAsync(
+        LessonPlacement lesson,
         TrainingGroup group,
         CancellationToken ct
     )
@@ -263,7 +263,7 @@ public sealed class SchedulingAuthorityService(
                 SchoolRules.Covers(x.JoinedAt, x.LeftAt, lesson.StartsAt, lesson.EndsAt)
                 && SchoolRules.Covers(x.EnrollmentStartedAt, x.EnrollmentEndedAt, lesson.StartsAt, lesson.EndsAt)
             )
-            .Select(x => new SchedulingParticipant(x.EnrollmentId, x.StudentId))
+            .Select(x => new SchedulingParticipantDto(x.EnrollmentId, x.StudentId))
             .ToArray();
         if (participants.Length == 0 || participants.Select(x => x.StudentId).Distinct().Count() != participants.Length)
         {
@@ -278,8 +278,8 @@ public sealed class SchedulingAuthorityService(
     /// administrator only the teacher and the participants learn anything about the lesson.
     /// </summary>
     private async Task RequireParticipantsAsync(
-        SchedulingSnapshotRequest value,
-        SchedulingParticipant[] participants,
+        BuildSchedulingSnapshotCommand value,
+        SchedulingParticipantDto[] participants,
         ProfileBinding teacher,
         SchoolMembership[] roles,
         bool admin,
@@ -328,7 +328,7 @@ public sealed class SchedulingAuthorityService(
     /// <summary>Whether the teacher holds the assessor permission now and for the whole of the lesson.</summary>
     private async Task<bool> IsAssessorAsync(
         IReadOnlyList<SchoolMembership> teacherRoles,
-        SchedulingInput lesson,
+        LessonPlacement lesson,
         DateTimeOffset now,
         CancellationToken ct
     )

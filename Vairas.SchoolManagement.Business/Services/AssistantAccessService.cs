@@ -7,7 +7,7 @@ public sealed class AssistantAccessService(
     TimeProvider clock
 ) : IAssistantAccessService
 {
-    public async Task<AssistantAccessResponse> ReadAsync(AssistantAccessRequest request, CancellationToken ct)
+    public async Task<AssistantAccessDto> ReadAsync(CheckAssistantAccessCommand request, CancellationToken ct)
     {
         SchoolRules.Id(request.SchoolId);
         SchoolRules.Id(request.ActorUserId);

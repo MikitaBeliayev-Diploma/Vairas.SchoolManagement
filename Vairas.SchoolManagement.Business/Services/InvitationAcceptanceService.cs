@@ -17,11 +17,11 @@ public sealed class InvitationAcceptanceService(
     /// With Scheduling connected an acceptance is a school change like any other. Without it only a member of staff
     /// who already has the membership can accept: nothing changes that Scheduling would have to know of.
     /// </summary>
-    public async Task<AcceptanceResponse> AcceptAsync(
+    public async Task<AcceptanceDto> AcceptAsync(
         Guid school,
         Guid id,
         Guid operation,
-        AcceptInvitationRequest request,
+        AcceptInvitationCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -34,7 +34,7 @@ public sealed class InvitationAcceptanceService(
             return await AcceptThroughSchedulingAsync(school, id, operation, request, actor, ct);
         }
 
-        var fingerprint = SchoolRules.Fingerprint("AcceptInvitation", id, request, actor);
+        var fingerprint = CommandRules.Fingerprint("AcceptInvitation", id, request, actor);
         // The owner of users is asked between two transactions: no call leaves this service while it holds the
         // lock of the school.
         var (accepted, issuerUserId) = await ReadIssuerAsync(school, id, operation, fingerprint, actor, ct);
@@ -47,11 +47,11 @@ public sealed class InvitationAcceptanceService(
         return await AcceptLocallyAsync(school, id, operation, request, fingerprint, issuerUserId, actor, ct);
     }
 
-    private async Task<AcceptanceResponse> AcceptThroughSchedulingAsync(
+    private async Task<AcceptanceDto> AcceptThroughSchedulingAsync(
         Guid school,
         Guid id,
         Guid operation,
-        AcceptInvitationRequest request,
+        AcceptInvitationCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -80,7 +80,7 @@ public sealed class InvitationAcceptanceService(
     }
 
     /// <summary>The answer of an invitation that is already accepted, or the user who issued a pending one.</summary>
-    private async Task<(AcceptanceResponse? Accepted, Guid IssuerUserId)> ReadIssuerAsync(
+    private async Task<(AcceptanceDto? Accepted, Guid IssuerUserId)> ReadIssuerAsync(
         Guid school,
         Guid id,
         Guid operation,
@@ -110,11 +110,11 @@ public sealed class InvitationAcceptanceService(
     }
 
     /// <summary>Everything read before is read again under the lock of the school, and only then is it accepted.</summary>
-    private async Task<AcceptanceResponse> AcceptLocallyAsync(
+    private async Task<AcceptanceDto> AcceptLocallyAsync(
         Guid school,
         Guid id,
         Guid operation,
-        AcceptInvitationRequest request,
+        AcceptInvitationCommand request,
         string fingerprint,
         Guid issuerUserId,
         SchoolActor actor,
@@ -142,7 +142,7 @@ public sealed class InvitationAcceptanceService(
         var membership = await StaffMembershipAsync(invitation, actor, now, ct);
         now = await unitOfWork.NowAsync(ct);
         SchoolRules.Pending(invitation, now);
-        SchoolRules.Fresh(actor, now);
+        CommandRules.Fresh(actor, now);
         invitation.Status = InvitationStatus.Accepted;
         invitation.Revision++;
         invitation.AcceptedAt = now;
@@ -160,7 +160,7 @@ public sealed class InvitationAcceptanceService(
             request.ExpectedRevision,
             invitation.Revision
         );
-        var response = new AcceptanceResponse(
+        var response = new AcceptanceDto(
             operation,
             school,
             id,
@@ -228,7 +228,7 @@ public sealed class InvitationAcceptanceService(
             ?? throw new ServiceUnavailableException(FailureReasons.ActivationIntegrationNotReady);
     }
 
-    private async Task<AcceptanceResponse> AcceptedAsync(SchoolInvitation invitation, CancellationToken ct)
+    private async Task<AcceptanceDto> AcceptedAsync(SchoolInvitation invitation, CancellationToken ct)
     {
         var accepted = (
             invitation.AcceptedOperationId is Guid acceptedOperationId

@@ -9,34 +9,34 @@ public sealed class SchoolProvisioningService(
     SchoolAccessOptions access
 ) : ISchoolProvisioningService
 {
-    public async Task<SchoolAuthorityResponse> ProvisioningAsync(SchoolAuthorityRequest r, CancellationToken ct)
+    public async Task<SchoolAuthorityDto> ProvisioningAsync(CheckSchoolAuthorityCommand request, CancellationToken ct)
     {
-        SchoolRules.Id(r.SchoolId);
-        SchoolRules.Id(r.ActorUserId);
-        SchoolRules.Id(r.TargetUserId);
-        if (r.Role is not (SchoolRole.Teacher or SchoolRole.Administrator))
+        SchoolRules.Id(request.SchoolId);
+        SchoolRules.Id(request.ActorUserId);
+        SchoolRules.Id(request.TargetUserId);
+        if (request.Role is not (SchoolRole.Teacher or SchoolRole.Administrator))
         {
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        if (r.InvitationId.HasValue)
+        if (request.InvitationId.HasValue)
         {
-            SchoolRules.Id(r.InvitationId.Value);
+            SchoolRules.Id(request.InvitationId.Value);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
         var now = await unitOfWork.NowAsync(ct);
-        var active = await schoolRepository.FindActiveAsync(r.SchoolId, ct) is not null;
+        var active = await schoolRepository.FindActiveAsync(request.SchoolId, ct) is not null;
         var allowed = false;
         Guid? issuerUserId = null;
         var basis = "denied";
         var until = now.AddSeconds(15);
         if (
             active
-            && r.Bootstrap
-            && r.Role == SchoolRole.Administrator
-            && r.InvitationId is null
-            && access.IsPlatformOperator(r.ActorUserId)
+            && request.Bootstrap
+            && request.Role == SchoolRole.Administrator
+            && request.InvitationId is null
+            && access.IsPlatformOperator(request.ActorUserId)
         )
         {
             allowed = !(await membershipRepository.ListInRoleAsync(SchoolRole.Administrator, ct)).Any(x =>
@@ -45,12 +45,22 @@ public sealed class SchoolProvisioningService(
             if (allowed)
             {
                 basis = "configured-operator:first-administrator";
-                issuerUserId = r.ActorUserId;
+                issuerUserId = request.ActorUserId;
             }
         }
-        else if (active && !r.Bootstrap && r.ActorUserId == r.TargetUserId && r.InvitationId is Guid invitationId)
+        else if (
+            active
+            && !request.Bootstrap
+            && request.ActorUserId == request.TargetUserId
+            && request.InvitationId is Guid invitationId
+        )
         {
-            var i = await invitationRepository.FindOfTargetInRoleAsync(invitationId, r.TargetUserId, r.Role, ct);
+            var i = await invitationRepository.FindOfTargetInRoleAsync(
+                invitationId,
+                request.TargetUserId,
+                request.Role,
+                ct
+            );
             if (
                 i is not null
                 && (i.Status == InvitationStatus.Accepted || i.Status == InvitationStatus.Pending && i.ExpiresAt > now)
@@ -68,12 +78,12 @@ public sealed class SchoolProvisioningService(
         }
         return new(
             allowed,
-            r.ActorUserId,
-            r.TargetUserId,
-            r.SchoolId,
-            r.InvitationId,
-            r.Role,
-            r.Bootstrap,
+            request.ActorUserId,
+            request.TargetUserId,
+            request.SchoolId,
+            request.InvitationId,
+            request.Role,
+            request.Bootstrap,
             basis,
             until,
             issuerUserId

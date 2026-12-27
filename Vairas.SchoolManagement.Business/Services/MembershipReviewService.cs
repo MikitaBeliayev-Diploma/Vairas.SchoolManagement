@@ -8,7 +8,7 @@ public sealed class MembershipReviewService(
     IUserActivity activity
 ) : IMembershipReviewService
 {
-    public async Task<IReadOnlyList<MembershipReviewResponse>> MembershipReviewsAsync(
+    public async Task<IReadOnlyList<MembershipReviewDto>> MembershipReviewsAsync(
         Guid school,
         bool includeResolved,
         SchoolActor actor,
@@ -19,14 +19,14 @@ public sealed class MembershipReviewService(
         return (await membershipReviewRepository.ListAsync(includeResolved, ct))
             .OrderBy(x => x.RaisedAt)
             .ThenBy(x => x.ReviewId)
-            .Select(ReviewDto)
+            .Select(ToDto)
             .ToArray();
     }
 
-    public async Task<MembershipReviewResponse> ResolveMembershipReviewAsync(
+    public async Task<MembershipReviewDto> ResolveMembershipReviewAsync(
         Guid school,
         Guid review,
-        ResolveMembershipReviewRequest request,
+        ResolveMembershipReviewCommand request,
         SchoolActor actor,
         CancellationToken ct
     )
@@ -44,7 +44,7 @@ public sealed class MembershipReviewService(
         if (row.ResolvedAt is not null)
         {
             return row.ResolvedByUserId == actor.UserId && row.ResolutionNote == note
-                ? ReviewDto(row)
+                ? ToDto(row)
                 : throw new ConflictException(FailureReasons.ReviewAlreadyResolved);
         }
 
@@ -52,17 +52,17 @@ public sealed class MembershipReviewService(
         row.ResolvedByUserId = actor.UserId;
         row.ResolutionNote = note;
         await transaction.CommitAsync(ct);
-        return ReviewDto(row);
+        return ToDto(row);
     }
 
     /// <summary>
     /// AC-087: put an enrollment on hold until the identity of its learner is corrected. Nothing is merged, ended or
     /// guessed: the hold only blocks planning and booking, and an administrator lifts it by recording the correction.
     /// </summary>
-    public async Task<MembershipReviewResponse> RaiseIdentityHoldAsync(
+    public async Task<MembershipReviewDto> RaiseIdentityHoldAsync(
         Guid school,
         Guid enrollment,
-        RaiseIdentityHoldRequest request,
+        RaiseIdentityHoldCommand request,
         Guid operation,
         SchoolActor actor,
         CancellationToken ct
@@ -82,7 +82,7 @@ public sealed class MembershipReviewService(
         if (replay is not null)
         {
             return replay.SchoolId == school && replay.ReasonCode == reason
-                ? ReviewDto(replay)
+                ? ToDto(replay)
                 : throw new ConflictException(FailureReasons.IdempotencyKeyReused);
         }
 
@@ -118,10 +118,10 @@ public sealed class MembershipReviewService(
         };
         membershipReviewRepository.Add(hold);
         await transaction.CommitAsync(ct);
-        return ReviewDto(hold);
+        return ToDto(hold);
     }
 
-    private static MembershipReviewResponse ReviewDto(MembershipReview x) =>
+    private static MembershipReviewDto ToDto(MembershipReview x) =>
         new(
             x.ReviewId,
             x.SchoolId,

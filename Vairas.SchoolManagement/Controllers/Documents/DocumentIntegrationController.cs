@@ -1,0 +1,12 @@
+namespace Vairas.SchoolManagement.Controllers.Documents;
+
+[Route("internal/v1/documents"), Authorize(Policy = "school.documents.read")]
+public sealed class DocumentIntegrationController(ISchoolDocumentService service) : VairasApiBaseController
+{
+    /// <summary>Read exact current school/enrollment authority and minimal rendering metadata.</summary>
+    [HttpPost("authority", Name = "getDocumentAuthority")]
+    public async Task<ActionResult<DocumentAuthorityResponse>> Authority(
+        DocumentAuthorityRequest request,
+        CancellationToken ct
+    ) => Ok((await service.AuthorityAsync(request.ToCommand(), ct)).ToResponse());
+}

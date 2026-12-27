@@ -10,7 +10,7 @@ public sealed class SchoolDocumentService(
     TimeProvider clock
 ) : ISchoolDocumentService
 {
-    public async Task<DocumentAuthorityResponse> AuthorityAsync(DocumentAuthorityRequest request, CancellationToken ct)
+    public async Task<DocumentAuthorityDto> AuthorityAsync(CheckDocumentAuthorityCommand request, CancellationToken ct)
     {
         SchoolRules.Id(request.SchoolId);
         SchoolRules.Id(request.ActorUserId);

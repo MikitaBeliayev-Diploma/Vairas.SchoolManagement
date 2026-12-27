@@ -1,0 +1,21 @@
+namespace Vairas.SchoolManagement.Business.Dtos;
+
+/// <summary>Exact target-bound invitation with derived expiration and activation state.</summary>
+public sealed record InvitationDto(
+    Guid InvitationId,
+    Guid SchoolId,
+    Guid TargetUserId,
+    SchoolRole Role,
+    string? CategoryCode,
+    long Revision,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    InvitationStatus Status,
+    string EffectiveStatus,
+    string AcceptanceState,
+    DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RevokedAt,
+    Guid? AcceptedOperationId,
+    Guid? ResultMembershipId,
+    Guid? ResultEnrollmentId
+);

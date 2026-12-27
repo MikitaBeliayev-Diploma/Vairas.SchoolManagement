@@ -3,14 +3,14 @@ namespace Vairas.SchoolManagement.Business.Interfaces;
 /// <summary>The school itself: its name and the schools a user works in.</summary>
 public interface ISchoolService
 {
-    Task<IReadOnlyList<WorkspaceResponse>> WorkspacesAsync(SchoolActor actor, CancellationToken ct);
+    Task<IReadOnlyList<WorkspaceDto>> WorkspacesAsync(SchoolActor actor, CancellationToken ct);
 
-    Task<SchoolResponse> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct);
+    Task<SchoolDto> GetSchoolAsync(Guid school, SchoolActor actor, CancellationToken ct);
 
-    Task<MutationResponse<SchoolResponse>> RenameSchoolAsync(
+    Task<MutationDto<SchoolDto>> RenameSchoolAsync(
         Guid school,
         Guid operation,
-        RenameRequest request,
+        RenameSchoolCommand request,
         SchoolActor actor,
         CancellationToken ct
     );

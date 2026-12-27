@@ -15,26 +15,26 @@ public sealed class SchedulingReferenceService(
     /// AC-010: a draft may name only enrollments, groups and teachers of its own school. The answer does not say which
     /// reference failed, so a foreign identifier is indistinguishable from an unknown one.
     /// </summary>
-    public async Task<PlanningReferencesResponse> PlanningReferencesAsync(
-        PlanningReferencesRequest r,
+    public async Task<PlanningReferencesDto> PlanningReferencesAsync(
+        CheckPlanningReferencesCommand request,
         CancellationToken ct
     )
     {
-        var enrollments = r.EnrollmentIds ?? [];
-        var groups = r.GroupIds ?? [];
-        var teachers = r.TeacherIds ?? [];
+        var enrollments = request.EnrollmentIds ?? [];
+        var groups = request.GroupIds ?? [];
+        var teachers = request.TeacherIds ?? [];
         if (enrollments.Length > 1000 || groups.Length > 1000 || teachers.Length > 1000)
         {
             throw new BadRequestException(FailureReasons.ValidationFailed);
         }
 
-        var authority = await schedulingAuthority.AccessAsync(r.SchoolId, r.ActorUserId, ct);
+        var authority = await schedulingAuthority.AccessAsync(request.SchoolId, request.ActorUserId, ct);
         if (!authority.Administrator)
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
         var known = (await enrollmentRepository.ListAsync(ct)).Select(x => x.EnrollmentId).ToHashSet();
         if (enrollments.Any(x => !known.Contains(x)))
         {
@@ -70,31 +70,31 @@ public sealed class SchedulingReferenceService(
                 }
             }
         }
-        return new(true, r.SchoolId, r.ActorUserId, ineligible.Count > 0 ? ineligible.ToArray() : null);
+        return new(true, request.SchoolId, request.ActorUserId, ineligible.Count > 0 ? ineligible.ToArray() : null);
     }
 
-    public async Task<RuleScopeResponse> RuleScopeAsync(RuleScopeRequest r, CancellationToken ct)
+    public async Task<RuleScopeDto> RuleScopeAsync(CheckRuleScopeCommand request, CancellationToken ct)
     {
-        var authority = await schedulingAuthority.AccessAsync(r.SchoolId, r.ActorUserId, ct);
+        var authority = await schedulingAuthority.AccessAsync(request.SchoolId, request.ActorUserId, ct);
         if (!authority.RuleOwner)
         {
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(r.SchoolId, false, ct);
-        var known = r.ScopeKind switch
+        await using var transaction = await unitOfWork.BeginTransactionAsync(request.SchoolId, false, ct);
+        var known = request.ScopeKind switch
         {
-            "School" => r.ScopeResourceId is null,
-            "Branch" => r.ScopeResourceId is Guid branchId
+            "School" => request.ScopeResourceId is null,
+            "Branch" => request.ScopeResourceId is Guid branchId
                 && await schoolRepository.FindBranchAsync(branchId, ct) is not null,
-            "Group" => r.ScopeResourceId is Guid groupId
+            "Group" => request.ScopeResourceId is Guid groupId
                 && await trainingGroupRepository.FindAsync(groupId, ct) is not null,
-            "Student" => r.ScopeResourceId is Guid studentId
+            "Student" => request.ScopeResourceId is Guid studentId
                 && (await enrollmentRepository.ListOfStudentAsync(studentId, ct)).Count > 0,
             "Instructor" => false, // Resolved below through authoritative global binding and School membership.
             _ => false,
         };
-        if (r.ScopeKind == "Instructor" && r.ScopeResourceId is Guid teacher)
+        if (request.ScopeKind == "Instructor" && request.ScopeResourceId is Guid teacher)
         {
             var binding = await activity.BindingAsync("Teacher", teacher, ct);
             known =
@@ -108,6 +108,6 @@ public sealed class SchedulingReferenceService(
             throw new ForbiddenException(FailureReasons.AccessDenied);
         }
 
-        return new(true, r.SchoolId, r.ActorUserId, r.ScopeKind, r.ScopeResourceId);
+        return new(true, request.SchoolId, request.ActorUserId, request.ScopeKind, request.ScopeResourceId);
     }
 }

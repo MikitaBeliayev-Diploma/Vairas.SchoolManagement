@@ -97,7 +97,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
     {
         Activity.Bindings[Student] = new("Student", Student, Target, true);
         var operation = Guid.NewGuid();
-        var command = new SchoolChangeRequest("CreateEnrollment", School, StudentId: Student, Category: "B");
+        var command = new SchoolChangeCommand("CreateEnrollment", School, StudentId: Student, Category: "B");
         Client.FailFinish = true;
         Business.ThrowsBusinessAsync(async () => await Changes.ChangeAsync(School, operation, command, Admin, default));
         var pending = await Changes.OutcomeAsync(School, operation, Admin, default);
@@ -351,7 +351,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 Revision = 1,
             }
         );
-        var input = new SchedulingInput(
+        var input = new LessonPlacement(
             School,
             branch,
             Teacher,
@@ -403,7 +403,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
                 Revision = 1,
             }
         );
-        var input = new SchedulingInput(
+        var input = new LessonPlacement(
             School,
             branch,
             Teacher,
@@ -565,7 +565,7 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
     public async Task Eligibility_changes_advance_the_School_revision_under_one_operation(string kind)
     {
         var target = School;
-        SchoolChangeRequest command;
+        SchoolChangeCommand command;
         switch (kind)
         {
             case "BranchStatus":

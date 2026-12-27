@@ -19,7 +19,7 @@ public sealed class SchoolChangeCoordinator(
     /// it here and tells Scheduling to commit. Each step is saved on its own, so a call that stopped half-way is
     /// continued by the next one from where it stopped. Scheduling is never called inside a transaction.
     /// </summary>
-    public async Task<SchoolChangeResponse> ResumeAsync(Guid school, Guid operation, CancellationToken ct)
+    public async Task<SchoolChangeDto> ResumeAsync(Guid school, Guid operation, CancellationToken ct)
     {
         if (!scheduling.Enabled)
         {
@@ -30,7 +30,7 @@ public sealed class SchoolChangeCoordinator(
             ?? throw new NotFoundException(FailureReasons.NotFound);
         if (coordination.State is "Committed" or "Aborted")
         {
-            return SchoolChangeMappings.Response(coordination);
+            return coordination.ToDto();
         }
 
         if (coordination.State == "AbortPending")
@@ -43,13 +43,13 @@ public sealed class SchoolChangeCoordinator(
             await activity.RequireActiveAsync(coordination.ActorUserId, ct);
         }
 
-        var command = CoordinationWire.Read<SchoolChangeRequest>(coordination.CommandJson);
+        var command = CoordinationWire.Read<SchoolChangeCommand>(coordination.CommandJson);
         if (coordination.TransitionJson.Length == 0)
         {
             coordination = await SaveTransitionAsync(coordination, command, ct);
             if (coordination.State != "Pending")
             {
-                return SchoolChangeMappings.Response(coordination);
+                return coordination.ToDto();
             }
         }
 
@@ -71,7 +71,7 @@ public sealed class SchoolChangeCoordinator(
 
         if (current.State == "Aborted")
         {
-            return SchoolChangeMappings.Response(current);
+            return current.ToDto();
         }
 
         var finished = await scheduling.FinishAsync(school, operation, "commit", ct);
@@ -92,7 +92,7 @@ public sealed class SchoolChangeCoordinator(
     /// The platform operator gives up a change that is not applied yet. A change Scheduling has not heard of ends
     /// here; otherwise Scheduling releases what it prepared first.
     /// </summary>
-    public async Task<SchoolChangeResponse> AbortAsync(
+    public async Task<SchoolChangeDto> AbortAsync(
         Guid school,
         Guid operation,
         string reason,
@@ -100,7 +100,7 @@ public sealed class SchoolChangeCoordinator(
         CancellationToken ct
     )
     {
-        SchoolRules.Fresh(actor, clock.GetUtcNow());
+        CommandRules.Fresh(actor, clock.GetUtcNow());
         SchoolRules.Text(reason, 500);
         if (!access.IsPlatformOperator(actor.UserId))
         {
@@ -124,7 +124,7 @@ public sealed class SchoolChangeCoordinator(
     /// </summary>
     private async Task<SchoolCoordination> SaveTransitionAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest command,
+        SchoolChangeCommand command,
         CancellationToken ct
     )
     {
@@ -187,7 +187,7 @@ public sealed class SchoolChangeCoordinator(
     /// <summary>Only a completed enrollment needs evidence: what LearningTracking confirms right now.</summary>
     private async Task<LearningCompletionEvidence?> CompletionEvidenceAsync(
         Guid school,
-        SchoolChangeRequest command,
+        SchoolChangeCommand command,
         CancellationToken ct
     )
     {
@@ -210,7 +210,7 @@ public sealed class SchoolChangeCoordinator(
     /// </summary>
     private async Task ApplyAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest command,
+        SchoolChangeCommand command,
         LearningCompletionEvidence? completionEvidence,
         CancellationToken ct
     )
@@ -244,7 +244,7 @@ public sealed class SchoolChangeCoordinator(
         await transaction.CommitAsync(ct);
     }
 
-    private async Task<SchoolChangeResponse> MarkCommittedAsync(Guid school, Guid operation, CancellationToken ct)
+    private async Task<SchoolChangeDto> MarkCommittedAsync(Guid school, Guid operation, CancellationToken ct)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(school, true, ct);
         var row = (await operationRepository.FindCoordinationAsync(operation, ct))!;
@@ -258,14 +258,14 @@ public sealed class SchoolChangeCoordinator(
             await transaction.CommitAsync(ct);
         }
 
-        return SchoolChangeMappings.Response(row);
+        return row.ToDto();
     }
 
     /// <summary>
     /// The answer when the change is over without Scheduling, or nothing when Scheduling still has to release what
     /// it prepared. A change that is applied here can no longer be aborted.
     /// </summary>
-    private async Task<SchoolChangeResponse?> RequestAbortAsync(
+    private async Task<SchoolChangeDto?> RequestAbortAsync(
         Guid school,
         Guid operation,
         string reason,
@@ -283,7 +283,7 @@ public sealed class SchoolChangeCoordinator(
 
         if (row.State == "Aborted")
         {
-            return SchoolChangeMappings.Response(row);
+            return row.ToDto();
         }
 
         if (row.State != "Pending")
@@ -304,7 +304,7 @@ public sealed class SchoolChangeCoordinator(
                 ActorUserId = actor.UserId,
                 Channel = OperationChannel.Web,
                 Status = OperationStatus.Committed,
-                RequestFingerprint = SchoolRules.Fingerprint("AbortCoordination", operation, new { reason }, actor),
+                RequestFingerprint = CommandRules.Fingerprint("AbortCoordination", operation, new { reason }, actor),
                 RequestedAt = now,
                 ResolvedAt = now,
                 Reason = reason,
@@ -319,7 +319,7 @@ public sealed class SchoolChangeCoordinator(
             journalEntry.ResolvedAt = await unitOfWork.NowAsync(ct);
             journalEntry.OutcomeCode = "OPERATOR_ABORTED";
             await transaction.CommitAsync(ct);
-            return SchoolChangeMappings.Response(row);
+            return row.ToDto();
         }
 
         row.State = "AbortPending";
@@ -329,7 +329,7 @@ public sealed class SchoolChangeCoordinator(
         return null;
     }
 
-    private async Task<SchoolChangeResponse> FinishAbortAsync(Guid school, Guid operation, CancellationToken ct)
+    private async Task<SchoolChangeDto> FinishAbortAsync(Guid school, Guid operation, CancellationToken ct)
     {
         var result = await scheduling.FinishAsync(school, operation, "abort", ct);
         if (result.SchoolId != school || result.OperationId != operation || result.Status != "Aborted")
@@ -349,6 +349,6 @@ public sealed class SchoolChangeCoordinator(
             await transaction.CommitAsync(ct);
         }
 
-        return SchoolChangeMappings.Response(row);
+        return row.ToDto();
     }
 }

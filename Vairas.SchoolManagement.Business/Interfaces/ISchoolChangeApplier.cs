@@ -5,7 +5,7 @@ public interface ISchoolChangeApplier
 {
     Task ApplyAsync(
         SchoolCoordination coordination,
-        SchoolChangeRequest request,
+        SchoolChangeCommand request,
         LearningCompletionEvidence? completionEvidence,
         CancellationToken ct
     );
