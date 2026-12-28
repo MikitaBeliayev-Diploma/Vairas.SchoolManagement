@@ -92,6 +92,63 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         Assert.That((error.HttpStatus(), error.Reason.Code), Is.EqualTo((404, "NOT_FOUND")));
     }
 
+    [TestCase("completed enrollment", "REVISION_CONFLICT")]
+    [TestCase("another category", "CATEGORY_MISMATCH")]
+    [TestCase("unavailable programme version", "PROGRAMME_NOT_APPLICABLE")]
+    [TestCase("already in a group", "GROUP_REASSIGNMENT_REQUIRES_REMOVAL")]
+    public async Task A_learner_who_cannot_join_the_group_is_refused_and_keeps_the_association(
+        string obstacle,
+        string reason
+    )
+    {
+        // AC-005.
+        var enrollment = Enroll();
+        var group = TrainingGroup();
+        group.CategoryCode = "B";
+        var command = new SchoolChangeCommand(
+            "AssignGroup",
+            Enrollment,
+            1,
+            GroupId: Group,
+            ProgramVersionId: Guid.NewGuid()
+        );
+        switch (obstacle)
+        {
+            case "completed enrollment":
+                enrollment.Status = EnrollmentStatus.Completed;
+                break;
+            case "another category":
+                group.CategoryCode = "A";
+                break;
+            case "unavailable programme version":
+                Client.ProgrammeRefusal = reason;
+                break;
+            default:
+                await Changes.ChangeAsync(School, Guid.NewGuid(), command, Admin, default);
+                command = command with { ExpectedRevision = 2, ProgramVersionId = Guid.NewGuid() };
+                break;
+        }
+
+        var before = Association();
+        var error = Expect.ThrowsBusinessAsync(async () =>
+            await Changes.ChangeAsync(School, Guid.NewGuid(), command, Admin, default)
+        );
+
+        Assert.That((error.HttpStatus(), error.Reason.Code), Is.EqualTo((409, reason)));
+        Assert.That(Association(), Is.EqualTo(before));
+    }
+
+    /// <summary>Everything a group assignment changes, read again from the store.</summary>
+    private string Association()
+    {
+        var enrollment = Store.Rows.OfType<StudentEnrollment>().Single();
+        var group = Store.Rows.OfType<TrainingGroup>().Single();
+        var memberships = Store
+            .Rows.OfType<StudentGroupMembership>()
+            .Select(x => $"{x.GroupId} {x.AssociationProgramVersionId} {x.LeftAt}");
+        return $"{enrollment.Revision} {enrollment.Status} {group.MembershipRevision} [{string.Join(", ", memberships)}]";
+    }
+
     [Test]
     public async Task Enrollment_activation_is_recoverable_and_not_effective_before_Scheduling_finalization()
     {
