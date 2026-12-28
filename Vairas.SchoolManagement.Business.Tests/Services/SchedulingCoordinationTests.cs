@@ -116,6 +116,8 @@ public sealed class SchedulingCoordinationTests : BusinessFixture
         {
             case "completed enrollment":
                 enrollment.Status = EnrollmentStatus.Completed;
+                // Learning has no answer for such an enrollment, so it must not be asked.
+                Client.ProgrammeRefusal = "PROGRAMME_NOT_APPLICABLE";
                 break;
             case "another category":
                 group.CategoryCode = "A";

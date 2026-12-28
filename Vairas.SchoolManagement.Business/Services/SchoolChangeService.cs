@@ -5,6 +5,7 @@ public sealed class SchoolChangeService(
     ISchoolRepository schoolRepository,
     IMembershipRepository membershipRepository,
     ITrainingGroupRepository trainingGroupRepository,
+    IEnrollmentRepository enrollmentRepository,
     IInvitationRepository invitationRepository,
     IOperationRepository operationRepository,
     ISchoolChangeValidator validator,
@@ -172,7 +173,8 @@ public sealed class SchoolChangeService(
 
     /// <summary>
     /// A learner joins a group under a programme version that Scheduling confirms for that group. A group of another
-    /// school, or none, is refused here, before Scheduling is asked anything about it (AC-006).
+    /// school, or none, is refused here, before Scheduling is asked anything about it (AC-006). So is an enrollment
+    /// that has ended: the owner of the programme has no answer for it and would look unavailable (AC-005).
     /// </summary>
     private async Task RequireProgrammeOfGroupAsync(Guid school, SchoolChangeCommand request, CancellationToken ct)
     {
@@ -191,6 +193,13 @@ public sealed class SchoolChangeService(
             if (await trainingGroupRepository.FindOpenAsync(groupId, ct) is null)
             {
                 throw new NotFoundException(FailureReasons.NotFound);
+            }
+
+            var enrollment = await enrollmentRepository.FindAsync(request.TargetId, ct)
+                ?? throw new NotFoundException(FailureReasons.NotFound);
+            if (enrollment.Status != EnrollmentStatus.Active)
+            {
+                throw new ConflictException(FailureReasons.RevisionConflict);
             }
         }
 
